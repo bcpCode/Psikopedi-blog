@@ -243,6 +243,11 @@ def test_deployed_sites_answer_on_one_address(make_client):
     assert c.post("/api/v1/auth/login", headers={"host": "www.example.com"}, follow_redirects=False).status_code == 308
     assert c.get("/", headers={"host": "example.com"}).status_code == 200
     assert c.get("/api/health", headers={"host": "10.0.0.5:8000"}).status_code == 200  # container health check
+    # A Host nobody configured is refused, so no link or e-mail is ever built from it.
+    assert c.get("/", headers={"host": "evil.example"}, follow_redirects=False).status_code == 400
+    other = make_client(**PRODUCTION, redirect_hosts="psikopedi.net, www.psikopedi.net")
+    res = other.get("/arsiv", headers={"host": "psikopedi.net"}, follow_redirects=False)
+    assert res.status_code == 301 and res.headers["location"] == "https://example.com/arsiv"
     http = make_client(**PRODUCTION)
     http.base_url = http.base_url.copy_with(scheme="http")
     res = http.get("/arsiv", headers={"host": "example.com"}, follow_redirects=False)

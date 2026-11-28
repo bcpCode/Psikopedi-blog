@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import repository
+from . import logs, repository
 from .botcheck import TURNSTILE_ORIGIN, make_bot_check
 from .config import Settings, get_settings
 from .database import ensure_schema_is_current, make_engine, make_session_factory, session_dependency
@@ -29,11 +29,27 @@ from .headers import (
 )
 from .mail import Mailer
 from .ratelimit import RateLimiter
-from .routers import admin, articles, auth, feeds, interaction, media, moderation, panel, site, taxonomy, team
+from .routers import (
+    admin,
+    articles,
+    auth,
+    feeds,
+    interaction,
+    media,
+    moderation,
+    panel,
+    reports,
+    site,
+    taxonomy,
+    team,
+)
 from .storage import LocalStorage
 from .templating import IMMUTABLE, STATIC_DIR, Assets, CachedStaticFiles, make_templates
 
 log = logging.getLogger("psikopedi")
+
+# Request bodies: 1 MB unless a route allows more (posts, uploads).
+MAX_BODY_BYTES = 1024 * 1024
 
 # Paths that never get an HTML error page: API clients, the panel and files expect plain answers.
 PLAIN_ERROR_PATHS = ("/api/", "/panel", "/media/", "/static/", "/docs", "/redoc", "/openapi.json")
@@ -51,6 +67,7 @@ def make_redis(settings: Settings) -> redis.Redis:
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    logs.install()  # before anything logs: no e-mail, full IP or token in any log line
     settings = settings or get_settings()
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)
@@ -72,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None if settings.is_deployed else "/docs",
         redoc_url=None if settings.is_deployed else "/redoc",
         openapi_url=None if settings.is_deployed else "/openapi.json",
+        max_body_size=MAX_BODY_BYTES,
     )
     app.state.get_db = session_dependency(session_factory)
     app.state.limiter = RateLimiter(redis_client, settings.secret_key)
@@ -90,6 +108,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):
+        if exc.status_code == 403:
+            # Every refused access decision is logged (ASVS 7.2.2); sign-in failures are in the audit log.
+            log.warning("access denied: %s %s", request.method, request.url.path)
         template = ERROR_TEMPLATES.get(exc.status_code)
         if template is None or not _wants_html(request):
             return await http_exception_handler(request, exc)
@@ -134,12 +155,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         SecurityHeadersMiddleware,
         hsts=settings.enable_hsts,
-        site_policy=site_csp(turnstile),
+        hsts_preload=settings.hsts_preload,
+        site_policy=site_csp(turnstile, upgrade_insecure=settings.enable_hsts),
         noindex=settings.environment == "staging",
     )
     app.add_middleware(SiteGZipMiddleware, minimum_size=1000)
     if settings.is_deployed:
-        app.add_middleware(CanonicalHostMiddleware, base_url=settings.public_base_url)  # outermost
+        app.add_middleware(  # outermost
+            CanonicalHostMiddleware, base_url=settings.public_base_url, redirect_hosts=settings.redirect_host_list
+        )
 
     @app.get("/api/health", tags=["health"])
     def health():
@@ -153,6 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(media.router)
     app.include_router(interaction.router)
     app.include_router(moderation.router)
+    app.include_router(reports.router)
     app.include_router(panel.router)
 
     @app.get("/static/site.{digest}.css", include_in_schema=False)

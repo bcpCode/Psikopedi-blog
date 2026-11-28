@@ -56,7 +56,7 @@ for (const box of document.querySelectorAll('.video-embed[data-youtube-id]')) {
     const frame = document.createElement('iframe');
     frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1`;
     frame.title = 'YouTube videosu';
-    frame.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture';
     frame.allowFullscreen = true;
     box.replaceChildren(frame);
     box.classList.add('is-playing');

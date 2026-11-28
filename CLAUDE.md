@@ -1,6 +1,6 @@
 # Psikopedi — notes for Claude
 
-A freelance job: turning a small FastAPI demo blog (Turkish psychology blog) into a production blog. The goal-based roadmap is **[PLAN.md](PLAN.md)** (Turkish, goals H0–H11 with acceptance criteria). H1–H5 are pushed and in PR #3 (`h5/panel → main`, CI green, the user merges); H6 is in PR #4 (`h6/site → h5/panel`), H7 in PR #5 (`h7/interaction → h6/site`), all green; H8 (SEO) is done locally on `h8/seo` with docs (not pushed; push and PR #6 `h8/seo → h7/interaction` next, TASKS T7). Work is run by an orchestrator with sub-agents: [docs/ORCHESTRATION.md](docs/ORCHESTRATION.md).
+A freelance job: turning a small FastAPI demo blog (Turkish psychology blog) into a production blog. The goal-based roadmap is **[PLAN.md](PLAN.md)** (Turkish, goals H0–H11 with acceptance criteria). H1–H5 are pushed and in PR #3 (`h5/panel → main`, CI green, the user merges); H6 is in PR #4 (`h6/site → h5/panel`), H7 in PR #5 (`h7/interaction → h6/site`), all green; H8 (SEO) is done locally on `h8/seo` and H9 (security) on `h9/security`, both with docs and not pushed (ask, then PR #6 `h8/seo → h7/interaction` and PR #7 `h9/security → h8/seo`; TASKS T7, T8). The security review lives in `docs/security/`. The main session writes the code itself (the orchestrator setup in docs/ORCHESTRATION.md was cancelled by the user on 2026-11-29).
 
 **Start here:** [docs/HANDOFF.md](docs/HANDOFF.md), then [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) and [docs/TASKS.md](docs/TASKS.md).
 
@@ -26,10 +26,10 @@ docker compose up -d db redis          # needed by every test run
 export PYTHONUTF8=1
 .venv/Scripts/ruff check . && .venv/Scripts/ruff format --check .   # never pipe the format check
 .venv/Scripts/mypy
-.venv/Scripts/python -m pytest -q      # ~383 tests, ~3 min here
+.venv/Scripts/python -m pytest -q      # ~415 tests, ~2 min here
 .venv/Scripts/alembic check            # models vs migrations
 (cd panel && npm run build)            # type-checks and builds the panel
-.venv/Scripts/python -m pytest -q -m e2e tests/e2e   # 9 browser tests (panel, site with axe, likes/comments); needs panel build + playwright chromium
+.venv/Scripts/python -m pytest -q -m e2e tests/e2e   # 10 browser tests (panel, site with axe, likes/comments); fail on CSP violations; needs panel build + playwright chromium
 docker compose up -d --build --wait web worker       # full stack at http://localhost:8000
 ```
 
@@ -40,4 +40,6 @@ docker compose up -d --build --wait web worker       # full stack at http://loca
 - Python edit scripts: write with `newline="\n"` (Windows CRLF breaks `.sh` and the Dockerfile). Long inline heredocs can break; put scripts in the scratchpad.
 - FastAPI 0.165 does not flatten included routers into `app.routes`; list routes with `app.openapi()["paths"]`.
 - Local Lighthouse numbers are distorted by the antivirus on this machine (KNOWN_ISSUES K15); trust the CI `lighthouse` job.
-- Never commit `.env`, `psikopedi.db*`, `media/`, `panel/dist/`, `panel/node_modules/`.
+- The CSP allows no inline styles or scripts: a `<style>` needs `nonce="{{ request.state.csp_nonce }}"`, colors/positions go through classes (D27).
+- `requirements*.txt` are generated hashed locks: edit `requirements*.in` and recompile with uv (README).
+- Never commit `.env`, `psikopedi.db*`, `media/`, `panel/dist/`, `panel/node_modules/`, `zap/`, `sbom.cdx.json`.

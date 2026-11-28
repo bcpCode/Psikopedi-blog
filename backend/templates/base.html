@@ -14,6 +14,10 @@
   <link rel="preload" href="{{ asset('fonts/rubik-var.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{ asset('fonts/inter-var.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ css_url() }}">
+  {% if categories %}
+  {# Category colors come from the database. Style attributes are refused by the CSP; this element carries its nonce. #}
+  <style nonce="{{ request.state.csp_nonce }}">{% for category, _ in categories %}.cat-{{ category.id }}{--cat:{{ category.color }}}{% endfor %}</style>
+  {% endif %}
   <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
   <meta name="theme-color" content="#fff8ec">
@@ -76,7 +80,7 @@
           <div class="menu-panel">
             <ul class="menu-list">
               {% for category, count in categories %}
-              <li><a href="/kategori/{{ category.slug }}"><span class="dot" style="--cat: {{ category.color }}"></span>{{ category.name }}</a></li>
+              <li><a href="/kategori/{{ category.slug }}"><span class="dot cat-{{ category.id }}"></span>{{ category.name }}</a></li>
               {% endfor %}
             </ul>
             <ul class="menu-list narrow-only">

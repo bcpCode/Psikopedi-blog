@@ -12,12 +12,12 @@ The original repo was a small FastAPI + SQLite blog with a client-rendered comic
 | [#4](https://github.com/bcpasaoglu/Psikopedi-blog/pull/4) | `h6/site → h5/panel` | H6 server-rendered site (Lighthouse CI 100/100/100/100) |
 | [#5](https://github.com/bcpasaoglu/Psikopedi-blog/pull/5) | `h7/interaction → h6/site` | H7 likes and pre-moderated comments |
 
-The user merges them in order (#3, #4, #5); do not merge. **H8 (SEO) is done locally on `h8/seo` (on `h7/interaction`): code, PLAN.md ticks and docs; waiting for the push and PR #6 `h8/seo → h7/interaction`** (383 tests and 9 browser tests pass). What is left for H8 is in [TASKS.md](TASKS.md) T7 (push, PR, CI). How to run the next goals with an orchestrator and sub-agents: [ORCHESTRATION.md](ORCHESTRATION.md).
+The user merges them in order (#3, #4, #5); do not merge. **H8 (SEO) is done locally on `h8/seo` (on `h7/interaction`) and H9 (security hardening) on `h9/security` (on `h8/seo`): code, tests, PLAN.md ticks and docs; neither is pushed.** Next: ask the user, then push both and open PR #6 `h8/seo → h7/interaction` and PR #7 `h9/security → h8/seo`, and read CI ([TASKS.md](TASKS.md) T7, T8). 415 tests and 10 browser tests pass. The security review is in [security/](security/) (ASVS L2 checklist, threat model, key rotation, ZAP results). The orchestrator setup ([ORCHESTRATION.md](ORCHESTRATION.md)) was tried for the H8 docs and cancelled by the user on 2026-11-29: the main session writes the code itself.
 
 ## The user
 
 - Writes in Turkish; answer in Turkish. Wants long, thorough, goal-by-goal work, and gave broad permission. Pushing goal branches and opening stacked PRs was approved for H1–H7; ask once before pushing a new goal branch.
-- Wants the next session to work as an orchestrator that hands tasks to sub-agents (see ORCHESTRATION.md).
+- Tried an orchestrator with sub-agents (ORCHESTRATION.md) and cancelled it on 2026-11-29: the main session does the work itself, unless the user asks for sub-agents again.
 - Freelance client: liked the UI, wants it more blog-like, security first, easy editing with images, featured posts, likes and comments, a real database, SEO.
 - Made scope cuts: no reader accounts, minimal KVKK, no expert review, no newsletter ([DECISIONS.md](DECISIONS.md) D1–D3). Do not reintroduce these without asking.
 
@@ -39,10 +39,10 @@ export PYTHONUTF8=1
 Check the state is as documented:
 
 ```bash
-git branch -vv                     # h5/panel at c25d806, h6/site bb2159f, h7/interaction 621b934 (all on origin); h8/seo has no upstream yet
-git log --oneline h7/interaction..h8/seo   # the unpushed H8 commits
-.venv/Scripts/python -m pytest -q  # expect 383 passed, 9 deselected
-.venv/Scripts/python -m pytest -q -m e2e tests/e2e   # expect 9 passed
+git branch -vv                     # h5/panel at c25d806, h6/site bb2159f, h7/interaction 621b934 (all on origin); h8/seo and h9/security have no upstream yet
+git log --oneline h7/interaction..h9/security   # the unpushed H8 and H9 commits
+.venv/Scripts/python -m pytest -q  # expect 415 passed, 10 deselected
+.venv/Scripts/python -m pytest -q -m e2e tests/e2e   # expect 10 passed
 .venv/Scripts/alembic check        # "No new upgrade operations detected."
 ```
 
@@ -76,9 +76,12 @@ Earlier e2e runs left test accounts and posts in the local dev database (`psikop
 - New model change → `alembic revision --autogenerate`, review, `alembic check` in tests.
 - Posts used in publish tests need `publishable(**fields)` (checklist).
 - Before committing: `ruff check`, `ruff format --check` (no pipe), `mypy`, `pytest`, `npm run build` in `panel/` if the panel changed, gitleaks if unsure (`docker run --rm -v "$(pwd -W):/repo" zricethezav/gitleaks:v8.21.2 detect --source /repo --config /repo/.gitleaks.toml --no-banner --redact`).
+- Security: no inline `style=`/`<style>` without `nonce="{{ request.state.csp_nonce }}"`, no inline scripts (the CSP refuses them and the browser tests fail on any violation); log with constant format strings (values are redacted and kept on one line by `logs.py`); a goal that adds a component, data flow or user type updates `docs/security/threat-model.md` and the affected rows of `docs/security/asvs.md`.
+- Dependencies: edit `requirements*.in`, then recompile the hashed locks (README "Dependencies are locked with hashes").
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. One branch per goal, branched from the previous goal's branch (`git checkout -b h6/site` from `h5/panel`) unless the user has merged by then.
 
 ## Open questions for the user
 
 1. Merge PR #3 (H1–H5) into `main`? The user reviews and merges; do not merge it yourself.
 2. Client answers to PLAN.md §7 (domain, hosting, team size, analytics, design).
+3. Client acceptance of the H9 accepted risks (`docs/security/threat-model.md` "Accepted risks"; e.g. a breach-list password check via Have I Been Pwned, WebAuthn, a secrets manager) and review of the `/gizlilik`, `/yorum-kurallari`, `/guvenlik` drafts; a `SECURITY_CONTACT` address.

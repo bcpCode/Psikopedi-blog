@@ -24,7 +24,7 @@
     <p><strong>Bu aramaya uygun yazı bulunamadı.</strong> Daha kısa ya da farklı bir kelime dene; ya da bir kategoriye göz at:</p>
     <ul class="tag-list" role="list">
       {% for category, count in categories %}
-      <li><a class="chip" href="/kategori/{{ category.slug }}" style="--cat: {{ category.color }}">{{ category.name }}</a></li>
+      <li><a class="chip cat-{{ category.id }}" href="/kategori/{{ category.slug }}">{{ category.name }}</a></li>
       {% endfor %}
     </ul>
   </div>
@@ -39,7 +39,7 @@
     <p>Bir konu, duygu ya da kelime yaz: kaygı, uyku, öz şefkat…</p>
     <ul class="tag-list" role="list">
       {% for category, count in categories %}
-      <li><a class="chip" href="/kategori/{{ category.slug }}" style="--cat: {{ category.color }}">{{ category.name }}</a></li>
+      <li><a class="chip cat-{{ category.id }}" href="/kategori/{{ category.slug }}">{{ category.name }}</a></li>
       {% endfor %}
     </ul>
   </div>

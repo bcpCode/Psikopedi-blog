@@ -8,7 +8,7 @@ import datetime as dt
 from email.utils import format_datetime
 from xml.sax.saxutils import escape as xml_escape
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -27,6 +27,7 @@ RSS = "application/rss+xml; charset=utf-8"
 CACHE = "public, max-age=300"
 
 router = APIRouter(include_in_schema=False)
+SECURITY_POLICY_PAGE = "guvenlik"  # default_pages.py
 
 
 def _get(path: str):
@@ -180,6 +181,30 @@ def robots(settings: Settings = Depends(get_settings)):
     return Response(body, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
 
+@_get("/.well-known/security.txt")
+def security_txt(settings: Settings = Depends(get_settings), db: Session = Depends(get_db)):
+    """Where to report a security problem (RFC 9116). Served only when SECURITY_CONTACT is set."""
+    contact = settings.security_contact.strip()
+    if not contact:
+        raise HTTPException(status_code=404)
+    if not contact.startswith(("mailto:", "https://")):
+        contact = f"mailto:{contact}"
+    base = settings.public_base_url
+    # Six months ahead: RFC 9116 wants a date under a year away, re-read by whoever reports.
+    expires = (dt.datetime.now(dt.UTC) + dt.timedelta(days=182)).replace(hour=0, minute=0, second=0, microsecond=0)
+    lines = [
+        f"Contact: {contact}",
+        f"Expires: {expires.strftime('%Y-%m-%dT%H:%M:%SZ')}",
+        "Preferred-Languages: tr, en",
+        f"Canonical: {base}/.well-known/security.txt",
+    ]
+    with db.begin():
+        if db.scalar(select(Page.id).where(Page.slug == SECURITY_POLICY_PAGE)):
+            lines.append(f"Policy: {base}/{SECURITY_POLICY_PAGE}")
+    body = "\n".join(lines) + "\n"
+    return Response(body, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=86400"})
+
+
 # --- Share images ------------------------------------------------------------
 
 
@@ -192,7 +217,7 @@ def _image(data: bytes, versioned: bool) -> Response:
 def site_image(v: str | None = Query(default=None, max_length=20), db: Session = Depends(get_db)):
     with db.begin():
         identity = current_settings(db)["identity"]
-    tagline = "Zihnini anlamanın en samimi hâli"
+    tagline = og.site_tagline(identity)
     return _image(og.render(tagline, identity["title"], "#ffd23f", "hero", identity["title"]), bool(v))
 
 

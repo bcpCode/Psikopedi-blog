@@ -1,5 +1,7 @@
 # Working with an orchestrator and sub-agents
 
+> **Cancelled on 2026-11-29.** The user tried this setup for the H8 docs and then asked the main session to take over all the work itself. Keep this file for reference; use sub-agents only if the user asks for them again.
+
 From 2026-11-29 the user wants sessions to run like this: the main session (Opus 5.5) is the **orchestrator**. It plans, splits work into tasks, hands each task to a fresh sub-agent, has the result reviewed, commits, and reports to the user in Turkish. It does not write the code itself. Fresh agents per task keep every context window small.
 
 ## Agents (`.claude/agents/`)

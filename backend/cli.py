@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import func, select, update
 
+from . import default_pages
 from .config import get_settings
 from .database import ensure_schema_is_current, make_engine, make_session_factory
 from .models import Post, User, UserSession
@@ -145,6 +146,16 @@ def cmd_revoke_sessions(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_add_default_pages(args: argparse.Namespace) -> int:
+    """Privacy, comment rules and security policy drafts, for the team to review in the panel."""
+    _, db = _session()
+    with db:
+        created = default_pages.add_missing(db)
+        db.commit()
+    print(f"add-default-pages: created {', '.join(created) if created else 'nothing (all exist)'}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m backend.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -168,6 +179,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     rer = sub.add_parser("rerender", help="render all posts and pages again (refreshes search text too)")
     rer.set_defaults(func=cmd_rerender)
+
+    pages = sub.add_parser("add-default-pages", help="create the privacy, comment rules and security pages if missing")
+    pages.set_defaults(func=cmd_add_default_pages)
 
     imp = sub.add_parser("import-sqlite", help="copy articles from the old SQLite database")
     imp.add_argument("path", help="path to the old psikopedi.db file")

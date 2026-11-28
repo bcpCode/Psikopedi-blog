@@ -1,20 +1,25 @@
 """Outgoing e-mail: invitations and password resets.
 
 Backends: "smtp" sends through the configured server (STARTTLS required),
-"console" logs the message (local development), "memory" keeps it in a list
+"console" prints the message (local development), "memory" keeps it in a list
 (tests). Messages are sent after the HTTP response (FastAPI background task),
 so the response time does not reveal whether an address exists.
 """
 
+import datetime as dt
 import logging
 import smtplib
 import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
+from zoneinfo import ZoneInfo
 
 from .config import Settings
 
 log = logging.getLogger("psikopedi.mail")
+
+
+ISTANBUL = ZoneInfo("Europe/Istanbul")
 
 
 @dataclass(frozen=True)
@@ -34,8 +39,10 @@ class Mailer:
         if backend == "memory":
             self.outbox.append(mail)
         elif backend == "console":
-            log.warning(
-                "E-mail (console backend, not sent)\nTo: %s\nSubject: %s\n\n%s", mail.to, mail.subject, mail.body
+            # Printed, not logged: the log redacts the link's token (logs.py), and local
+            # development needs it. Deployed environments must use SMTP (config.py).
+            print(
+                f"E-mail (console backend, not sent)\nTo: {mail.to}\nSubject: {mail.subject}\n\n{mail.body}", flush=True
             )
         else:
             self._send_smtp(mail)
@@ -73,6 +80,32 @@ def invite_mail(settings: Settings, to: str, display_name: str, inviter: str, to
             "doğrulamayı da kuracaksın; telefonunda bir doğrulama uygulaması (Google Authenticator, "
             "Microsoft Authenticator, 1Password vb.) hazır olsun.\n\n"
             "Bu daveti beklemiyorsan bu e-postayı yok sayabilirsin.\n"
+        ),
+    )
+
+
+# What changed, for the notice sent after every change to how an account signs in (ASVS 2.2.3, 2.5.5).
+SECURITY_NOTICES = {
+    "password.changed": "Parolan değiştirildi.",
+    "password.reset": "Parolan, e-postayla gönderilen sıfırlama bağlantısıyla değiştirildi.",
+    "2fa.enabled": "Hesabına iki aşamalı doğrulama kuruldu.",
+    "2fa.recovery_codes_regenerated": "Kurtarma kodların yenilendi; eski kodlar artık çalışmıyor.",
+    "2fa.reset": "Bir yönetici iki aşamalı doğrulamanı sıfırladı; bir sonraki girişte yeniden kuracaksın.",
+}
+
+
+def security_notice_mail(settings: Settings, to: str, display_name: str, event: str) -> Mail:
+    """Tells the account owner what changed, so a change they did not make does not go unnoticed."""
+    when = dt.datetime.now(ISTANBUL).strftime("%d.%m.%Y %H:%M")
+    return Mail(
+        to=to,
+        subject="Psikopedi hesabında güvenlik değişikliği",
+        body=(
+            f"Merhaba {display_name},\n\n"
+            f"{SECURITY_NOTICES[event]} ({when}, Türkiye saati)\n\n"
+            "Bunu sen yaptıysan bir şey yapmana gerek yok.\n\n"
+            "Sen yapmadıysan hemen parolanı sıfırla ve ekibin yöneticisine haber ver:\n"
+            f"{settings.public_base_url}/panel/sifremi-unuttum\n"
         ),
     )
 

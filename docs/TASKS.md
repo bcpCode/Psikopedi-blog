@@ -73,4 +73,13 @@ Left:
 1. ~~PLAN.md: tick H8 items with notes~~ — done 2026-11-29. Left open there: Search Console/Bing and analytics (need the domain and the client), rich-results and social preview checks (need a public URL: staging), the Hakkında/İletişim page content (client), CI green.
 2. ~~Docs: README, ARCHITECTURE, DECISIONS D24–D26, KNOWN_ISSUES K22–K25, PROJECT_STATE, HANDOFF, CLAUDE.md~~ — done 2026-11-29.
 3. Push `h8/seo`, open PR `h8/seo → h7/interaction`, check CI (Lighthouse must stay at 100; JSON-LD blocks must not produce CSP console errors).
-4. Then H9 (security hardening: ASVS L2 review, strict CSP with nonces for styles, ZAP baseline, privacy page content) and H10 (hosting: needs client answers, PLAN §7).
+4. ~~Then H9~~ — done locally 2026-11-29 (T8). H10 (hosting) needs client answers (PLAN §7).
+
+## T8 — H9 security hardening — done locally 2026-11-29 on `h9/security` (on `h8/seo`), not pushed
+
+Done: strict CSP with a per-response nonce and no `'unsafe-inline'` (D27), CSP reports at `/api/csp-report`, HSTS preload option, CORP, wider Permissions-Policy, Host allow list in deployed sites (D31), body limits (1 MB / posts 4 MB / uploads 10 MB), DB statement timeout, log redaction (D28), hourly cleanup of ended sessions and spent links, security notice e-mails (D33), API `no-store`, `/.well-known/security.txt`, privacy/comment rules/security policy drafts (`cli add-default-pages`, D32), hashed uv locks with a CI check (D29), ZAP baseline + SBOM in CI (D30), panel show-password and strength meter, pen-test round as tests (`tests/test_pentest.py`), `docs/security/` (ASVS L2, threat model, key rotation, ZAP). Tests: `tests/test_hardening.py` (22), `tests/test_pentest.py` (10), e2e: no cookies, password toggle, CSP watcher.
+
+Left:
+1. Ask the user, push `h8/seo` and `h9/security`, open PR #6 `h8/seo → h7/interaction` and PR #7 `h9/security → h8/seo`, read CI. New CI steps to watch: the lock check in `lint`, ZAP and SBOM in `docker` (the ZAP step uses `--network host` on the runner; if the scan cannot reach the stack, check that first). Then tick "GitHub Actions'ta tüm işler yeşil" for H8 and H9.
+2. With the client: accepted risks (threat-model.md), legal page drafts, `SECURITY_CONTACT`.
+3. In H10: ZAP against staging, Observatory / securityheaders.com / SSL Labs A+, Redis password in the deployed compose, `FORWARDED_ALLOW_IPS`, Dependabot behaviour with the uv locks (K26).

@@ -8,6 +8,7 @@ import type { Media } from "../types";
 import { useToast } from "../ui";
 import { Callout, Gallery, LibraryImage, PullQuote, Youtube, youtubeId } from "./extensions";
 import { MediaPicker, uploadMedia } from "./MediaPicker";
+import "./tiptap-base.css";
 
 export type Doc = JSONContent;
 
@@ -75,6 +76,7 @@ export function Editor({
 
   const editor = useEditor({
     editable,
+    injectCSS: false, // tiptap-base.css instead: the CSP refuses injected <style> elements
     shouldRerenderOnTransaction: true,
     extensions: [
       StarterKit.configure({

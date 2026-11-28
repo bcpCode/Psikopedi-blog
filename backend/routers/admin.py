@@ -32,6 +32,10 @@ from ..security import Auth, require_permission
 PostId = Annotated[int, Path(ge=1, le=repository.MAX_ID)]
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin: posts"])
+
+# A post is the one JSON body allowed past the app-wide 1 MB: the editor document of a
+# long article with tables can approach content.MAX_NODES.
+POST_BODY_LIMIT = 4 * 1024 * 1024
 can_write = require_permission(Perm.WRITE_OWN_ARTICLES)
 editor_only = require_permission(Perm.WRITE_ANY_ARTICLE)
 
@@ -92,7 +96,7 @@ def get_post(post_id: PostId, auth: Auth = Depends(can_write), db: Session = Dep
 # --- Writing ---------------------------------------------------------------
 
 
-@router.post("/posts", response_model=AdminPostOut, status_code=status.HTTP_201_CREATED)
+@router.post("/posts", response_model=AdminPostOut, status_code=status.HTTP_201_CREATED, max_body_size=POST_BODY_LIMIT)
 def create_post(payload: PostCreate, auth: Auth = Depends(can_write), db: Session = Depends(get_db)):
     """New posts always start as drafts."""
     try:
@@ -105,7 +109,12 @@ def create_post(payload: PostCreate, auth: Auth = Depends(can_write), db: Sessio
     return AdminPostOut.of(post)
 
 
-@router.patch("/posts/{post_id}", response_model=AdminPostOut, responses={409: {"description": "Edited elsewhere"}})
+@router.patch(
+    "/posts/{post_id}",
+    response_model=AdminPostOut,
+    responses={409: {"description": "Edited elsewhere"}},
+    max_body_size=POST_BODY_LIMIT,
+)
 def update_post(post_id: PostId, payload: PostUpdate, auth: Auth = Depends(can_write), db: Session = Depends(get_db)):
     post = _post_or_404(db, post_id, auth)
     if post.version != payload.version:

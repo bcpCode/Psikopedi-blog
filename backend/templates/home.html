@@ -26,7 +26,7 @@
     <ul class="category-grid" role="list">
       {% for category, count in categories %}
       <li>
-        <a class="category-card" href="/kategori/{{ category.slug }}" style="--cat: {{ category.color }}">
+        <a class="category-card cat-{{ category.id }}" href="/kategori/{{ category.slug }}">
           <span class="category-name">{{ category.name }}</span>
           <span class="category-count">{{ count }} yazı</span>
           <span class="category-art" aria-hidden="true">{{ illustration(category.illustration) }}</span>
@@ -82,7 +82,7 @@
       <h2 class="side-title">Kategoriler</h2>
       <ul class="side-list" role="list">
         {% for category, count in categories %}
-        <li><a href="/kategori/{{ category.slug }}"><span class="dot" style="--cat: {{ category.color }}"></span>{{ category.name }}<span class="side-count">{{ count }}</span></a></li>
+        <li><a href="/kategori/{{ category.slug }}"><span class="dot cat-{{ category.id }}"></span>{{ category.name }}<span class="side-count">{{ count }}</span></a></li>
         {% endfor %}
       </ul>
     </section>

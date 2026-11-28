@@ -6,12 +6,15 @@ import pytest
 from PIL import Image
 
 from ..conftest import publishable, sign_in
+from .conftest import watch
 
 playwright = pytest.importorskip("playwright.sync_api")
 axe_sync = pytest.importorskip("axe_playwright_python.sync_playwright")
 pytestmark = pytest.mark.e2e
 
 POSTS = "/api/v1/admin/posts"
+# Uncaught errors and CSP violations on any page these tests open (see _browser).
+PAGE_ERRORS: list[str] = []
 PHONE = {"width": 375, "height": 812}
 DESKTOP = {"width": 1280, "height": 900}
 
@@ -66,7 +69,16 @@ def _browser(server, *, javascript=True, viewport=DESKTOP):
     context = browser.new_context(
         base_url=server, locale="tr-TR", viewport=viewport, java_script_enabled=javascript, is_mobile=viewport == PHONE
     )
-    return p, browser, context.new_page()
+    page = context.new_page()
+    watch(page, PAGE_ERRORS)
+    return p, browser, page
+
+
+@pytest.fixture(autouse=True)
+def _no_page_errors():
+    PAGE_ERRORS.clear()
+    yield
+    assert not PAGE_ERRORS, PAGE_ERRORS
 
 
 def test_the_site_works_without_javascript(server, content):

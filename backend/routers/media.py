@@ -107,6 +107,7 @@ def _may_change(auth: Auth, media: Media) -> bool:
     response_model=MediaOut,
     status_code=status.HTTP_201_CREATED,
     responses={200: {"description": "This exact file was uploaded before"}, 413: {}, 422: {}},
+    max_body_size=MAX_UPLOAD_BYTES + 64 * 1024,  # the file plus the form around it
 )
 def upload(
     request: Request,
@@ -294,7 +295,7 @@ _MEDIA_HEADERS = {
     "Cache-Control": "public, max-age=31536000, immutable",
     # Even if something other than an image were here, it could not run or be framed.
     "Content-Security-Policy": "default-src 'none'; sandbox",
-    "Cross-Origin-Resource-Policy": "same-site",
+    # Cross-Origin-Resource-Policy: cross-origin (headers.py), so RSS readers can show the images.
 }
 
 

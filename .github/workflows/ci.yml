@@ -27,6 +27,11 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements-dev.txt
+      - name: Lock files match requirements*.in (every pin hashed)
+        run: |
+          uv pip compile requirements.in --universal --python-version 3.11 --generate-hashes --quiet -o requirements.txt
+          uv pip compile requirements-dev.in --universal --python-version 3.11 --generate-hashes --quiet -o requirements-dev.txt
+          git diff --exit-code requirements.txt requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
@@ -211,10 +216,30 @@ jobs:
           curl -fs localhost:8000/ | grep -q Psikopedi
           curl -fs localhost:8000/yazi/basarinin-psikolojisi-kucuk-adimlarin-gucu | grep -q "Küçük Adımların Gücü"
           curl -fsI "localhost:8000/article.html?id=basarinin-psikolojisi-kucuk-adimlarin-gucu" | grep -q "301"
+      - name: OWASP ZAP baseline scan (fails on medium/high and on unaccepted low findings)
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" zaproxy/zap-stable:2.17.0 \
+            zap-baseline.py -t http://localhost:8000 -j -J report.json -r report.html -I || true
+          python3 scripts/zap_check.py zap/report.json
+      - name: Keep the ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap
+          path: zap
       - name: Scan the image for known vulnerabilities
         run: >-
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1
           image --quiet --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 psikopedi-web:latest
+      - name: Software bill of materials (CycloneDX) of the image
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.58.1
+          image --quiet --format cyclonedx --output /out/sbom.cdx.json psikopedi-web:latest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.cdx.json
       - name: Logs on failure
         if: failure()
         run: docker compose logs

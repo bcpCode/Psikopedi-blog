@@ -1,6 +1,6 @@
 # Architecture
 
-Verified against the code on branch `h8/seo` (H1–H8). Line counts and route lists come from the code itself; where something is an intention rather than a fact, it says so.
+Verified against the code on branch `h9/security` (H1–H9). Line counts and route lists come from the code itself; where something is an intention rather than a fact, it says so.
 
 ## Components
 
@@ -66,9 +66,9 @@ Server-rendered with Jinja2; every page is complete HTML and works without JavaS
 
 | Module | Responsibility | Key names |
 |---|---|---|
-| `main.py` | App factory; middleware (gzip, Origin check, security headers); Redis client; routers, `/static`, CSS bundle route; HTML error pages for the site, Redis errors → 503 | `create_app`, `make_redis` |
+| `main.py` | App factory; installs log redaction first; request bodies 1 MB (`max_body_size`); middleware (gzip, Origin check, security headers, canonical host); Redis client; routers, `/static`, CSS bundle route; HTML error pages for the site, every 403 logged, Redis errors → 503 | `create_app`, `make_redis`, `MAX_BODY_BYTES` |
 | `config.py` | Pydantic settings, fail-fast validation; deployed envs require https, Secure cookie, SMTP, non-"local" `SECRET_KEY`, HSTS in production | `Settings`, `get_settings`, `normalize_database_url` |
-| `database.py` | Engine (pool 20+30, connect timeout 10 s), sessions, `get_db`, startup check that schema is at Alembic head | `make_engine`, `ensure_schema_is_current`, `get_db`, `alembic_config` |
+| `database.py` | Engine (pool 20+30, connect timeout 10 s, `statement_timeout` 15 s, idle-in-transaction 60 s), sessions, `get_db`, startup check that schema is at Alembic head | `make_engine`, `ensure_schema_is_current`, `get_db`, `alembic_config` |
 | `models.py` | All ORM models (see Data model) | `User`, `UserSession`, `EmailToken`, `RecoveryCode`, `AuditLog`, `Category`, `Tag`, `Post`, `PostSource`, `PostRevision`, `SlugRedirect`, `Page`, `SiteSetting`, `Media` |
 | `permissions.py` | The only place roles/permissions are defined | `Role`, `UserStatus`, `Perm`, `ROLE_PERMISSIONS`, `has_permission` |
 | `security.py` | Request auth dependencies; CSRF check on unsafe methods | `require_session`, `require_auth`, `require_permission`, `client_ip`, `Auth` |
@@ -77,7 +77,7 @@ Server-rendered with Jinja2; every page is complete HTML and works without JavaS
 | `passwords.py` | Argon2id hashing, policy (12–128 chars, common list, personal info), constant-work verify | `check_policy`, `hash_password`, `verify_password` |
 | `totp.py` | TOTP verify with replay protection (`last_counter`), recovery codes | `matching_counter`, `new_recovery_codes` |
 | `ratelimit.py` | Sliding window in Redis via Lua scripts; keys are HMACs | `RateLimiter.hit/blocked_for/record/reset` |
-| `mail.py` | `console` / `memory` / `smtp` backends; invite and reset mails (token in URL fragment) | `Mailer`, `invite_mail`, `reset_mail` |
+| `mail.py` | `console` (printed, not logged, so local links keep their token) / `memory` / `smtp` backends; invite and reset mails (token in URL fragment); security notices after password/2FA changes | `Mailer`, `invite_mail`, `reset_mail`, `security_notice_mail`, `SECURITY_NOTICES` |
 | `audit.py` | Append-only audit entries in the same transaction | `record` |
 | `grants.py` | SQL that revokes privileges from non-owner roles (used for `alembic_version`, `audit_log`) | `revoke_from_non_owners` |
 | `content.py` | Editor JSON → HTML (every text escaped), nh3 sanitizer with an `attribute_filter` that only allows site-path images, TOC, plain text | `render_document`, `render_html`, `sanitize_html`, `ContentError`, `SIZE_HINTS` |
@@ -95,14 +95,18 @@ Server-rendered with Jinja2; every page is complete HTML and works without JavaS
 | `site_settings.py` | Allowed setting keys and shapes: `identity`, `announcement`, `social`, `menu` | `SETTINGS`, `defaults` |
 | `categories.py` | The 5 default categories, inserted by migration 0003 and by the test fixture | `DEFAULT_CATEGORIES`, `insert_default_categories` |
 | `seed.py` | 8 sample posts for empty local/staging databases | `SAMPLE_ARTICLES`, `seed_if_empty` |
-| `cli.py` | `create-admin`, `revoke-sessions`, `seed`, `import-sqlite`, `rerender` | `main` |
+| `cli.py` | `create-admin`, `revoke-sessions`, `seed`, `add-default-pages`, `import-sqlite`, `rerender` | `main` |
+| `default_pages.py` | Turkish drafts of `/gizlilik`, `/yorum-kurallari`, `/guvenlik`; created only when missing | `DEFAULT_PAGES`, `add_missing` |
+| `logs.py` | Record factory that redacts every log record (e-mails, last part of IPs, tokens in URLs/cookies/JSON/Authorization, tracebacks) and keeps request values on one line; uvicorn access-log arguments are redacted one by one | `install`, `redact`, `KEEP_ARGS` |
+| `cleanup.py` | Deletes sessions and e-mail tokens a week after they stopped working | `purge`, `KEEP_FOR` |
 | `sqlite_import.py` | One-off import from the pre-PostgreSQL SQLite file, keeping ids | `import_sqlite` |
-| `worker.py` | Loop: `publish_due` every 30 s, heartbeat file for the health check | `run_once`, `main` |
-| `headers.py` | CSP and security headers; Origin/Sec-Fetch-Site check for unsafe `/api/` requests; gzip except the API; canonical-host redirect in deployed envs; staging `X-Robots-Tag` | `SecurityHeadersMiddleware`, `OriginCheckMiddleware`, `SiteGZipMiddleware`, `CanonicalHostMiddleware` |
+| `worker.py` | Loop: `publish_due` every 30 s, `cleanup.purge` once an hour, heartbeat file for the health check | `run_once`, `clean_up`, `main` |
+| `headers.py` | CSP with a per-response nonce (`request.state.csp_nonce`), report endpoint, security headers (Permissions-Policy, CORP, HSTS ± preload, `no-store` + `Content-Disposition` on `/api/`); Origin/Sec-Fetch-Site check for unsafe `/api/` requests; gzip except the API; deployed envs: unknown Host → 400, www/bare twin and `REDIRECT_HOSTS` → 301; staging `X-Robots-Tag` | `SecurityHeadersMiddleware`, `OriginCheckMiddleware`, `SiteGZipMiddleware`, `CanonicalHostMiddleware`, `site_csp`, `PERMISSIONS_POLICY` |
 | `seo.py` | Open Graph values and JSON-LD builders | `json_ld`, `blog_posting`, `breadcrumbs`, `person`, `collection`, `website`, `organization`, `post_image` |
-| `og.py` | Share images (1200x630 JPEG) drawn with Pillow | `render`, `version` |
+| `og.py` | Share images (1200x630 JPEG) drawn with Pillow; `DESIGN_VERSION` in every `?v=` hash | `render`, `version`, `site_tagline` |
 | `views.py` | Cookie-less read counts per post and day | `record`, `most_read`, `totals`, `WINDOW_DAYS` |
-| `routers/feeds.py` | Sitemap, RSS, robots.txt, share image routes | `indexable_posts`, `sitemap`, `site_feed`, `category_feed`, `robots` |
+| `routers/feeds.py` | Sitemap, RSS, robots.txt, `/.well-known/security.txt` (when `SECURITY_CONTACT` is set), share image routes | `indexable_posts`, `sitemap`, `site_feed`, `category_feed`, `robots`, `security_txt` |
+| `routers/reports.py` | `POST /api/csp-report`: CSP violations (report-uri and report-to formats) logged without query strings, 10 per IP per minute, 16 KB bodies | `csp_report` |
 
 Migrations: `backend/migrations/versions/` 0001 (articles + extensions), 0002 (team accounts), 0003 (content model; copies `articles` → `posts`, data steps in `backend/migrations/content_0003.py`; defines SQL functions `immutable_unaccent` and `search_query`), 0004 (media, covers, avatars), 0005 (likes and comments), 0006 (`users.bio`, `users.website`, table `post_views`). `env.py` re-locks `alembic_version` after every run.
 
@@ -128,8 +132,11 @@ Migrations: `backend/migrations/versions/` 0001 (articles + extensions), 0002 (t
 - CSRF: `X-CSRF-Token` = HMAC of the session token, required on unsafe methods with a session. Plus Origin check for all unsafe `/api/` requests (blocks login CSRF).
 - Rate limits in Redis; Redis down → 503 (fail closed). Readers: likes 30/min and 300/h per IP, comments 2/min and 20/day per IP.
 - Reader writes (`/api/posts/{id}/like`, `/comments`) have no session: they rely on the Origin check, rate limits, and for comments a honeypot field, a signed form timestamp (≥ 3 s, ≤ 2 days) and the bot check. Comments are always pre-moderated.
-- Headers: CSP (site: `script-src 'self'`, `img-src 'self' data:`, `font-src 'self'`, `frame-src 'self' https://www.youtube-nocookie.com`; inline styles still allowed for category colors until H9 nonces); public pages `frame-ancestors 'self'` + `X-Frame-Options: SAMEORIGIN` (needed by the panel preview iframe); `/panel`, `/api/`, docs: `'none'` + `DENY`. `/media` responses: `default-src 'none'; sandbox`, immutable cache.
+- Headers: CSP (site and panel: `script-src 'self'`, `style-src 'self' 'nonce-…'` (one `<style>` in `base.html` with the category colors; no style attributes anywhere; focal points are `fx-*`/`fy-*` classes), `img-src 'self' data:`, `font-src 'self'`, `frame-src 'self' https://www.youtube-nocookie.com`, `report-uri`/`report-to` → `/api/csp-report`, `upgrade-insecure-requests` with HSTS; only `/docs` (local) keeps `'unsafe-inline'`); public pages `frame-ancestors 'self'` + `X-Frame-Options: SAMEORIGIN` (needed by the panel preview iframe); `/panel`, `/api/`, docs: `'none'` + `DENY`. `/media` responses: `default-src 'none'; sandbox`, immutable cache.
 - Content: server-side rendering of editor JSON + nh3; images only from this site.
+- Request bodies: 1 MB, posts 4 MB, uploads 10 MB + form (FastAPI `max_body_size`, 413).
+- Logs: redacted at record creation (`logs.py`); the audit log is the place for who-did-what.
+- The security review (ASVS L2 item by item, threat model, key rotation, ZAP) is in `docs/security/`.
 
 ## Admin panel (`panel/`)
 
@@ -142,7 +149,8 @@ Vite 8 + React 19 + TypeScript 5.9 + Tiptap 3.35, built into `panel/dist` (git-i
 | `src/App.tsx` | Gate (sign-in / 2FA setup / shell), nav by role, routes |
 | `src/pages/auth.tsx` | Login + second factor, 2FA setup (QR via `qrcode`), invite, forgot/reset password, recovery codes |
 | `src/pages/PostEditor.tsx` | Editor page: autosave, conflict banner, checklist, actions, schedule, preview iframe, revisions diff (`diff`), SEO panel, tags, sources, cover |
-| `src/editor/Editor.tsx`, `extensions.tsx`, `MediaPicker.tsx` | Tiptap setup and custom nodes (`image` with `mediaId`, `gallery`, `callout`, `pullQuote`, `youtube`); upload helpers |
+| `src/editor/Editor.tsx`, `extensions.tsx`, `MediaPicker.tsx` | Tiptap setup and custom nodes (`image` with `mediaId`, `gallery`, `callout`, `pullQuote`, `youtube`); upload helpers; Tiptap runs with `injectCSS: false` and its base styles live in `tiptap-base.css` (the CSP refuses injected `<style>`) |
+| `src/ui.tsx` | Shared fields and dialogs; `PasswordInput` (show/hide, strength meter via `passwordStrength`) on every password field |
 | `src/pages/Posts.tsx` | Dashboard, post list with filters and bulk actions |
 | `src/pages/Media.tsx` | Library grid, focal point, usage, delete |
 | `src/pages/Site.tsx` | Featured (dnd-kit), categories, tags, pages, site settings |

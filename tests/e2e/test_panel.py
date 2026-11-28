@@ -89,6 +89,11 @@ def test_write_preview_and_schedule_a_post_with_two_images(page, server, make_me
     _insert_image(
         page, _photo(tmp_path / "b.jpg", (60, 90, 200)), "Ortaya", "Tam", "Mavi bir yüzey", "Tam genişlikte görsel"
     )
+    # A table: Tiptap sizes its columns from script; the fixture fails on anything the CSP refuses.
+    body.press("End")
+    page.get_by_role("button", name="Tablo ekle").click()
+    page.keyboard.type("Başlık")
+    assert page.locator(".ProseMirror table").count() == 1
 
     page.get_by_role("button", name="Kaydet", exact=True).click()
     page.get_by_text("Kaydedildi").wait_for()
@@ -163,3 +168,15 @@ def test_signed_out_panel_shows_sign_in_without_request_loops(page, server):
     page.on("request", lambda r: requests.append(r.url))
     page.wait_for_timeout(1500)
     assert requests == []
+
+
+def test_password_can_be_shown_while_typing(page, server):
+    page.goto("/panel/")
+    field = page.get_by_label("Parola", exact=True)
+    field.fill("uzun bir parola cümlesi")
+    page.get_by_role("button", name="Göster").click()
+    toggle = page.locator(".password-toggle")
+    assert field.get_attribute("type") == "text" and toggle.get_attribute("aria-pressed") == "true"
+    assert toggle.inner_text() == "Gizle"
+    toggle.click()
+    assert field.get_attribute("type") == "password"
