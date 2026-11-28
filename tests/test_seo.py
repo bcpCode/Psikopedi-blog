@@ -182,10 +182,14 @@ def test_rss_feeds(client, auth_headers):
 
 
 def test_robots_txt(make_client):
-    assert make_client().get("/robots.txt").text == "User-agent: *\nDisallow: /\n"  # not production
+    staging = {**PRODUCTION, "environment": "staging"}
+    closed = make_client(**staging).get("/robots.txt", headers={"host": "example.com"}).text
+    assert closed == "User-agent: *\nDisallow: /\n"  # a public copy that must not be indexed
     prod = make_client(**PRODUCTION).get("/robots.txt", headers={"host": "example.com"}).text
     for line in ("Disallow: /panel", "Disallow: /api/", "Disallow: /ara", "Sitemap: https://example.com/sitemap.xml"):
         assert line in prod
+    # Local and test sites show the real rules (Lighthouse checks them); they are not public.
+    assert make_client().get("/robots.txt").text.startswith("User-agent: *\nDisallow: /panel\n")
 
 
 # --- Share images ---------------------------------------------------------
