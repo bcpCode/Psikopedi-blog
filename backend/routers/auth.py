@@ -26,6 +26,7 @@ from ..schemas import (
     CodeRequest,
     LoginRequest,
     MfaChallenge,
+    ProfileUpdate,
     RecoveryCodes,
     ResetConfirmRequest,
     ResetRequest,
@@ -289,6 +290,18 @@ def revoke_other_sessions(auth: Auth = Depends(require_auth), db: Session = Depe
 
 
 # --- Passwords -------------------------------------------------------------
+
+
+@router.patch("/profile", response_model=UserOut)
+def update_profile(payload: ProfileUpdate, auth: Auth = Depends(require_auth), db: Session = Depends(get_db)):
+    """Name, short bio and website, as shown on the public author page."""
+    user = auth.user
+    changed = payload.model_dump(exclude_unset=True)
+    for field, value in changed.items():
+        setattr(user, field, " ".join(value.split()) if field == "display_name" else value.strip())
+    audit.record(db, "user.profile_updated", actor=user, target=user, fields=sorted(changed))
+    db.commit()
+    return UserOut.model_validate(user)
 
 
 @router.post("/password", response_model=SessionState)

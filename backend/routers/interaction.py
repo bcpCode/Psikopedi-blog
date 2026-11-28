@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from .. import comments, likes, repository
+from .. import comments, likes, repository, views
 from ..config import Settings, get_settings
 from ..crypto import read_comment_form_token, visitor_key
 from ..database import get_db
@@ -82,6 +82,18 @@ def like(
         _public_post(db, post_id)
         count = likes.set_like(db, post_id, visitor_key(settings.secret_key, payload.visitor), payload.liked)
     return {"liked": payload.liked, "count": count}
+
+
+@router.post("/{post_id}/view", status_code=status.HTTP_204_NO_CONTENT)
+def view(request: Request, post_id: int = PostId, db: Session = Depends(get_db)):
+    """Count one read: once per IP and post per 30 minutes (decided in Redis), never an error for the reader."""
+    rl = limiter(request)
+    ip = client_ip(request)
+    if rl.hit("view-ip", ip, 600, 3600) or rl.hit("view", f"{ip}:{post_id}", 1, 1800):
+        return
+    with db.begin():
+        if db.scalar(repository.published().where(Post.id == post_id)) is not None:
+            views.record(db, post_id)
 
 
 @router.get("/{post_id}/comments", response_model=list[CommentOut])

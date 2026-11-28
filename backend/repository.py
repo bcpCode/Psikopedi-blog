@@ -3,7 +3,7 @@
 import datetime as dt
 from typing import Any
 
-from sqlalchemy import Select, String, and_, func, or_, select, tuple_
+from sqlalchemy import Integer, Select, String, and_, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from .models import Category, Post, PostStatus, SlugRedirect, Tag, User, post_tags
@@ -94,6 +94,25 @@ def public_post(db: Session, id_or_slug: str) -> tuple[Post | None, str | None]:
 def related(db: Session, post: Post, limit: int = 3) -> list[Post]:
     stmt = published().where(Post.category_id == post.category_id, Post.id != post.id)
     return list(db.scalars(stmt.order_by(Post.published_at.desc()).limit(limit)).unique())
+
+
+def link_suggestions(db: Session, post: Post, limit: int = 6) -> list[Post]:
+    """Published posts worth linking from `post`: most shared tags first, then the same category."""
+    tag_ids = [t.id for t in post.tags]
+    shared = (
+        select(func.count())
+        .select_from(post_tags)
+        .where(post_tags.c.post_id == Post.id, post_tags.c.tag_id.in_(tag_ids or [0]))
+        .scalar_subquery()
+    )
+    same_category = (Post.category_id == post.category_id).cast(Integer)
+    stmt = (
+        published()
+        .where(Post.id != post.id)
+        .order_by(shared.desc(), same_category.desc(), Post.published_at.desc())
+        .limit(limit)
+    )
+    return list(db.scalars(stmt).unique())
 
 
 def category_counts(db: Session) -> dict[int, int]:

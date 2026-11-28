@@ -38,8 +38,29 @@ export function Dashboard() {
         <PostBox title="Zamanlananlar" posts={scheduled} empty="Zamanlanmış yazı yok." when="scheduled_at" />
         <PostBox title={editor ? "Son taslaklar" : "Taslaklarım"} posts={drafts} empty="Taslak yok." />
       </div>
+      <ReadsBox />
       {can.moderate(user.role) && <CommentBox />}
     </div>
+  );
+}
+
+function ReadsBox() {
+  const [data] = useLoad(() => api.get<{ days: number; posts: { id: number; title: string; slug: string; reads: number }[] }>("/api/v1/admin/stats/reads"));
+  if (!data) return null;
+  return (
+    <section className="card">
+      <h2>En çok okunanlar (son {data.days} gün)</h2>
+      {data.posts.length === 0 && <Empty>Henüz okunma kaydı yok.</Empty>}
+      <ol className="post-mini">
+        {data.posts.map((p) => (
+          <li key={p.id}>
+            <Link to={`/yazilar/${p.id}`}>{p.title}</Link>
+            <small>{p.reads} okunma</small>
+          </li>
+        ))}
+      </ol>
+      <p className="muted">Çerezsiz sayılır: sayfası birkaç saniye açık kalan her ziyaret, aynı adresten 30 dakikada bir.</p>
+    </section>
   );
 }
 

@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     Computed,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -70,6 +71,10 @@ class User(Base):
     avatar_media_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("media.id", ondelete="SET NULL", use_alter=True, name="fk_users_avatar_media_id_media")
     )
+
+    # Shown on the public author page (H8); edited by the member in the panel.
+    bio: Mapped[str] = mapped_column(String(300), server_default="")
+    website: Mapped[str] = mapped_column(String(300), server_default="")  # https only
 
     # selectin, not joined: users are often locked (FOR UPDATE), which an outer join would forbid.
     avatar: Mapped["Media | None"] = relationship(foreign_keys=[avatar_media_id], lazy="selectin")
@@ -436,3 +441,17 @@ class Comment(Base):
 
     post: Mapped[Post] = relationship(lazy="joined", innerjoin=True)
     user: Mapped[User | None] = relationship(foreign_keys=[user_id], lazy="joined")
+
+
+class PostView(Base):
+    """Reads per post and day, for "En çok okunanlar" and the panel. Nothing about the reader.
+
+    Counted by a beacon from the page (so most bots, which run no scripts, are
+    not counted); one view per IP and post per 30 minutes, decided in Redis.
+    """
+
+    __tablename__ = "post_views"
+
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[dt.date] = mapped_column(Date, primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, server_default="0")
