@@ -19,8 +19,8 @@ Later scope decisions by the user (DECISIONS.md D1–D3): no reader accounts (li
 | H4 Media | Done locally | Re-encoding, variants, library, covers, avatars, `/media`. Deferred: S3 storage (H10), OG image for posts without a cover (H8). |
 | H5 Admin panel | Done locally | `panel/` SPA, checklist enforced server-side, preview links, 4 Playwright tests. Comment moderation screen waits for H7. |
 | H6 SSR public site and blog UI | Done; PR #4 green (Lighthouse 100/100/100/100 on 4 pages) | Open: client design approval, dark mode (optional, not built). |
-| H7 Likes and comments | Done locally (branch `h7/interaction`) | Likes per browser, pre-moderated comments with spam checks, moderation screen, team replies. Open: CI, real Turnstile keys (K18). |
-| H8 SEO | Not started | |
+| H7 Likes and comments | Done; PR #5 green | Open: real Turnstile keys on staging (K18). |
+| H8 SEO | Code done on `h8/seo` (not pushed) | Docs, PLAN ticks, push + CI left (TASKS T7). Search Console, analytics need the domain. |
 | H9 Security hardening and privacy | Not started | Some items already done in H1/H2 (scanners, headers). |
 | H10 Operations and launch | Not started | No hosting chosen; `render.yaml` was removed in H1. |
 | H11 Handover | Not started | |

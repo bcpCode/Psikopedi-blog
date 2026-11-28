@@ -2,13 +2,22 @@
 
 For a fresh session continuing this project without the earlier conversation. Read this, then [PROJECT_STATE.md](PROJECT_STATE.md) and [TASKS.md](TASKS.md).
 
-## Where things stand (one paragraph)
+## Where things stand (as of 2026-11-29)
 
-The original repo was a small FastAPI + SQLite blog with a client-rendered comic-style frontend. Over one long session (2026-11-28) it gained a goal-based plan ([PLAN.md](../PLAN.md)) and five completed goals, each on its own local branch, stacked: PostgreSQL with migrations and least-privilege roles (H1), team accounts with mandatory 2FA and server-side sessions (H2), a content model with a draft → review → publish/schedule workflow, Turkish search and revisions (H3), image uploads and a media library (H4), and a React/Tiptap admin panel at `/panel` (H5). Everything passes locally and in GitHub Actions: the branches are pushed and [PR #3](https://github.com/bcpasaoglu/Psikopedi-blog/pull/3) (`h5/panel → main`) is green on every job. H6 (the server-rendered public site) is done on branch `h6/site` and not yet pushed; its CI run (with the new Lighthouse job) is the next thing to see. Then H7.
+The original repo was a small FastAPI + SQLite blog with a client-rendered comic-style frontend. It now has a goal-based plan ([PLAN.md](../PLAN.md)) and goals H1–H7 done, each on its own branch, stacked, pushed, each with a green PR:
+
+| PR | Branch → base | Goals |
+|---|---|---|
+| [#3](https://github.com/bcpasaoglu/Psikopedi-blog/pull/3) | `h5/panel → main` | plan, H1 database, H2 team auth, H3 content, H4 media, H5 panel |
+| [#4](https://github.com/bcpasaoglu/Psikopedi-blog/pull/4) | `h6/site → h5/panel` | H6 server-rendered site (Lighthouse CI 100/100/100/100) |
+| [#5](https://github.com/bcpasaoglu/Psikopedi-blog/pull/5) | `h7/interaction → h6/site` | H7 likes and pre-moderated comments |
+
+The user merges them in order (#3, #4, #5); do not merge. **H8 (SEO) code is committed on `h8/seo` (on `h7/interaction`), not pushed**: 383 tests and 9 browser tests pass. What is left for H8 is in [TASKS.md](TASKS.md) T7. How to run the next goals with an orchestrator and sub-agents: [ORCHESTRATION.md](ORCHESTRATION.md).
 
 ## The user
 
-- Writes in Turkish; answer in Turkish. Wants long, thorough, goal-by-goal work, and gave broad permission, but every push so far has been offered, not done.
+- Writes in Turkish; answer in Turkish. Wants long, thorough, goal-by-goal work, and gave broad permission. Pushing goal branches and opening stacked PRs was approved for H1–H7; ask once before pushing a new goal branch.
+- Wants the next session to work as an orchestrator that hands tasks to sub-agents (see ORCHESTRATION.md).
 - Freelance client: liked the UI, wants it more blog-like, security first, easy editing with images, featured posts, likes and comments, a real database, SEO.
 - Made scope cuts: no reader accounts, minimal KVKK, no expert review, no newsletter ([DECISIONS.md](DECISIONS.md) D1–D3). Do not reintroduce these without asking.
 
