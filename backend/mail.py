@@ -6,15 +6,20 @@ Backends: "smtp" sends through the configured server (STARTTLS required),
 so the response time does not reveal whether an address exists.
 """
 
+import datetime as dt
 import logging
 import smtplib
 import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
+from zoneinfo import ZoneInfo
 
 from .config import Settings
 
 log = logging.getLogger("psikopedi.mail")
+
+
+ISTANBUL = ZoneInfo("Europe/Istanbul")
 
 
 @dataclass(frozen=True)
@@ -75,6 +80,32 @@ def invite_mail(settings: Settings, to: str, display_name: str, inviter: str, to
             "doğrulamayı da kuracaksın; telefonunda bir doğrulama uygulaması (Google Authenticator, "
             "Microsoft Authenticator, 1Password vb.) hazır olsun.\n\n"
             "Bu daveti beklemiyorsan bu e-postayı yok sayabilirsin.\n"
+        ),
+    )
+
+
+# What changed, for the notice sent after every change to how an account signs in (ASVS 2.2.3, 2.5.5).
+SECURITY_NOTICES = {
+    "password.changed": "Parolan değiştirildi.",
+    "password.reset": "Parolan, e-postayla gönderilen sıfırlama bağlantısıyla değiştirildi.",
+    "2fa.enabled": "Hesabına iki aşamalı doğrulama kuruldu.",
+    "2fa.recovery_codes_regenerated": "Kurtarma kodların yenilendi; eski kodlar artık çalışmıyor.",
+    "2fa.reset": "Bir yönetici iki aşamalı doğrulamanı sıfırladı; bir sonraki girişte yeniden kuracaksın.",
+}
+
+
+def security_notice_mail(settings: Settings, to: str, display_name: str, event: str) -> Mail:
+    """Tells the account owner what changed, so a change they did not make does not go unnoticed."""
+    when = dt.datetime.now(ISTANBUL).strftime("%d.%m.%Y %H:%M")
+    return Mail(
+        to=to,
+        subject="Psikopedi hesabında güvenlik değişikliği",
+        body=(
+            f"Merhaba {display_name},\n\n"
+            f"{SECURITY_NOTICES[event]} ({when}, Türkiye saati)\n\n"
+            "Bunu sen yaptıysan bir şey yapmana gerek yok.\n\n"
+            "Sen yapmadıysan hemen parolanı sıfırla ve ekibin yöneticisine haber ver:\n"
+            f"{settings.public_base_url}/panel/sifremi-unuttum\n"
         ),
     )
 

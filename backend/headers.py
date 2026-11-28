@@ -168,6 +168,12 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault(
             "Cross-Origin-Resource-Policy", "cross-origin" if path.startswith(SHAREABLE_PATHS) else "same-origin"
         )
+        if path.startswith("/api/"):
+            # API answers carry session state and drafts: never kept by a browser or a shared cache
+            # (a route may still choose otherwise), and never rendered as a page if opened directly.
+            response.headers.setdefault("Cache-Control", "no-store")
+            if response.headers.get("content-type", "").startswith("application/json"):
+                response.headers.setdefault("Content-Disposition", 'attachment; filename="api.json"')
         if self.noindex:
             response.headers["X-Robots-Tag"] = "noindex, nofollow"
         if self.hsts:

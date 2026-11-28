@@ -275,3 +275,43 @@ def test_share_image_follows_the_site_tagline():
     assert og.site_tagline({"tagline": "Kendi sözümüz"}) == "Kendi sözümüz"
     assert og.site_tagline({"tagline": ""}) == og.DEFAULT_TAGLINE
     assert og.version("a") != og.version("b")
+
+
+def test_api_answers_are_never_cached_or_rendered(client, auth_headers):
+    for url in ("/api/v1/auth/session", "/api/articles", "/api/v1/admin/posts"):
+        headers = client.get(url).headers
+        assert headers["Cache-Control"] == "no-store", url
+        assert headers["Content-Disposition"] == 'attachment; filename="api.json"', url
+    assert client.get("/").headers["Cache-Control"] != "no-store"  # pages keep their CDN cache
+
+
+# --- Notices after sign-in changes (ASVS 2.2.3, 2.5.5) -----------------------
+
+
+def test_the_owner_is_told_about_every_sign_in_change(client, make_member, make_client):
+    from backend.mail import SECURITY_NOTICES
+
+    member = make_member()
+    headers = {"X-CSRF-Token": sign_in(client, member)}
+    outbox = client.app.state.mailer.outbox
+
+    def notices() -> list[str]:
+        return [m.body for m in outbox if m.to == member.email and m.subject.endswith("güvenlik değişikliği")]
+
+    new = member.password + "-yeni"
+    assert (
+        client.post(
+            "/api/v1/auth/password", json={"current_password": member.password, "new_password": new}, headers=headers
+        ).status_code
+        == 200
+    )
+    assert SECURITY_NOTICES["password.changed"] in notices()[-1]
+    assert "/panel/sifremi-unuttum" in notices()[-1]
+
+    admin = make_client()
+    sign_in(admin, make_member("admin"))
+    assert admin.post(f"/api/v1/team/users/{member.id}/reset-2fa").status_code == 204
+    assert any(
+        SECURITY_NOTICES["2fa.reset"] in body
+        for body in [m.body for m in admin.app.state.mailer.outbox if m.to == member.email]
+    )

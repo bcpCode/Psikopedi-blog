@@ -17,7 +17,7 @@ from ..schemas import AuditEntry, InviteRequest, UserOut, UserUpdate
 from ..security import Auth, require_permission
 from ..sessions import revoke_all
 from ..utils import slugify
-from .auth import INVITE_TOKEN_LIFETIME, _issue_email_token
+from .auth import INVITE_TOKEN_LIFETIME, _issue_email_token, notify
 
 router = APIRouter(prefix="/api/v1/team", tags=["team"])
 admin_only = require_permission(Perm.MANAGE_TEAM)
@@ -153,7 +153,14 @@ def update_user(user_id: UserId, payload: UserUpdate, auth: Auth = Depends(admin
 
 
 @router.post("/users/{user_id}/reset-2fa", status_code=status.HTTP_204_NO_CONTENT)
-def reset_two_factor(user_id: UserId, auth: Auth = Depends(admin_only), db: Session = Depends(get_db)):
+def reset_two_factor(
+    user_id: UserId,
+    request: Request,
+    background: BackgroundTasks,
+    auth: Auth = Depends(admin_only),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
     """For a member who lost their phone and recovery codes: they set 2FA up again at next sign-in."""
     user = _user_or_404(db, user_id)
     if user.id == auth.user.id:
@@ -164,6 +171,7 @@ def reset_two_factor(user_id: UserId, auth: Auth = Depends(admin_only), db: Sess
     revoke_all(db, user.id)
     audit.record(db, "2fa.reset", actor=auth.user, target=user)
     db.commit()
+    notify(background, request, settings, user, "2fa.reset")
 
 
 @router.get("/audit", response_model=list[AuditEntry])
