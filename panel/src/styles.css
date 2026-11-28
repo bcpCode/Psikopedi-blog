@@ -83,6 +83,11 @@ input:disabled, select:disabled, textarea:disabled { background: var(--soft); }
 .field-error { color: var(--bad); font-size: .85rem; }
 .counter { font-weight: 500; color: var(--muted); }
 .counter-bad { color: var(--bad); font-weight: 700; }
+.password-input { display: flex; gap: .4rem; }
+.password-input input { flex: 1; min-width: 0; }
+.password-toggle { flex: none; font-size: .82rem; padding: 0 .7rem; }
+.password-strength { display: flex; align-items: center; gap: .5rem; font-size: .82rem; color: var(--muted); }
+.password-strength meter { width: 8rem; }
 .check { display: flex; gap: .5rem; align-items: center; margin: .4rem 0; font-size: .92rem; }
 
 /* Shell */

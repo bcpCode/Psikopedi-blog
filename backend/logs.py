@@ -51,6 +51,20 @@ def _redact_arg(value: object) -> object:
     return redact(value if isinstance(value, str) else str(value))
 
 
+def _one_line(value: object) -> object:
+    if isinstance(value, str):
+        return value.replace("\r", "\\r").replace("\n", "\\n")
+    return value
+
+
+def _one_line_args(args: tuple | dict) -> tuple | dict:
+    if isinstance(args, dict):
+        return {
+            k: _one_line(v if isinstance(v, (str, int, float, bool)) or v is None else str(v)) for k, v in args.items()
+        }
+    return tuple(_one_line(a if isinstance(a, (str, int, float, bool)) or a is None else str(a)) for a in args)
+
+
 def install() -> None:
     """Redact every log record from now on (idempotent)."""
     global _installed
@@ -64,9 +78,17 @@ def install() -> None:
         record = previous(*args, **kwargs)
         try:
             if record.name in KEEP_ARGS and isinstance(record.args, tuple):
-                record.args = tuple(_redact_arg(a) for a in record.args)
+                record.args = tuple(_one_line(_redact_arg(a)) for a in record.args)
             else:
-                record.msg, record.args = redact(record.getMessage()), None
+                message = record.getMessage()
+                if isinstance(record.msg, str) and isinstance(record.args, (tuple, dict)) and record.args:
+                    # Values from requests cannot start a line that looks like another record (log
+                    # injection); the message's own line breaks are the code's and stay.
+                    try:
+                        message = record.msg % _one_line_args(record.args)
+                    except (TypeError, ValueError, KeyError):
+                        pass  # e.g. %d given an object: keep the message as formatted above
+                record.msg, record.args = redact(message), None
             if record.exc_info:
                 record.exc_text = redact(formatter.formatException(record.exc_info))
         except Exception:  # a log line must never break the request that writes it

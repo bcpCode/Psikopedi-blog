@@ -315,3 +315,21 @@ def test_the_owner_is_told_about_every_sign_in_change(client, make_member, make_
         SECURITY_NOTICES["2fa.reset"] in body
         for body in [m.body for m in admin.app.state.mailer.outbox if m.to == member.email]
     )
+
+
+def test_values_cannot_forge_log_lines(client, caplog):
+    with caplog.at_level(logging.INFO):
+        logging.getLogger("psikopedi.test").warning("name %s", "ali\n2026-01-01 ERROR fake record")
+        logging.getLogger("psikopedi.test").warning("count %d of %s", 3, {"a": 1})
+    forged, counted = caplog.records[-2:]
+    assert forged.getMessage() == r"name ali\n2026-01-01 ERROR fake record"  # one line, the break shown as \n
+    assert counted.getMessage() == "count 3 of {'a': 1}"
+
+
+def test_refused_access_is_logged(client, make_member, caplog):
+    from backend.permissions import Role
+
+    sign_in(client, make_member(Role.AUTHOR))
+    with caplog.at_level(logging.WARNING, logger="psikopedi"):
+        assert client.get("/api/v1/team/users").status_code == 403
+    assert "access denied: GET /api/v1/team/users" in caplog.text

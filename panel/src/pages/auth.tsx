@@ -5,7 +5,7 @@ import { api, ApiError } from "../api";
 import { Link, useRouter } from "../router";
 import { useSession } from "../session";
 import type { SessionState } from "../types";
-import { Button, ErrorNote, TextInput } from "../ui";
+import { Button, ErrorNote, PasswordInput, TextInput } from "../ui";
 
 function AuthCard({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
   return (
@@ -70,7 +70,7 @@ export function Login() {
         {!ticket ? (
           <>
             <TextInput label="E-posta" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            <TextInput label="Parola" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput label="Parola" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
             <label className="check">
               <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Bu cihazda 14 gün açık kalsın
             </label>
@@ -265,9 +265,9 @@ export function AcceptInvite() {
 function PasswordPair(props: { password: string; again: string; setPassword: (v: string) => void; setAgain: (v: string) => void }) {
   return (
     <>
-      <TextInput
+      <PasswordInput
         label="Yeni parola"
-        type="password"
+        strength
         autoComplete="new-password"
         required
         minLength={12}
@@ -276,7 +276,7 @@ function PasswordPair(props: { password: string; again: string; setPassword: (v:
         value={props.password}
         onChange={(e) => props.setPassword(e.target.value)}
       />
-      <TextInput label="Parola (tekrar)" type="password" autoComplete="new-password" required value={props.again} onChange={(e) => props.setAgain(e.target.value)} />
+      <PasswordInput label="Parola (tekrar)" autoComplete="new-password" required value={props.again} onChange={(e) => props.setAgain(e.target.value)} />
     </>
   );
 }

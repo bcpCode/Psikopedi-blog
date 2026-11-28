@@ -168,3 +168,15 @@ def test_signed_out_panel_shows_sign_in_without_request_loops(page, server):
     page.on("request", lambda r: requests.append(r.url))
     page.wait_for_timeout(1500)
     assert requests == []
+
+
+def test_password_can_be_shown_while_typing(page, server):
+    page.goto("/panel/")
+    field = page.get_by_label("Parola", exact=True)
+    field.fill("uzun bir parola cümlesi")
+    page.get_by_role("button", name="Göster").click()
+    toggle = page.locator(".password-toggle")
+    assert field.get_attribute("type") == "text" and toggle.get_attribute("aria-pressed") == "true"
+    assert toggle.inner_text() == "Gizle"
+    toggle.click()
+    assert field.get_attribute("type") == "password"

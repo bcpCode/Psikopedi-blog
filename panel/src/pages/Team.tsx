@@ -4,7 +4,7 @@ import { api } from "../api";
 import { useSession, useUser } from "../session";
 import { formatDateTime, relative } from "../time";
 import { ROLE_LABELS, type AuditEntry, type Role, type SessionInfo, type SessionState, type User } from "../types";
-import { Button, ErrorNote, TextArea, TextInput, useAction, useLoad } from "../ui";
+import { Button, ErrorNote, PasswordInput, TextArea, TextInput, useAction, useLoad } from "../ui";
 import { RecoveryCodes } from "./auth";
 
 export function Team() {
@@ -289,9 +289,9 @@ export function Account() {
       <section className="card">
         <h2>Parola</h2>
         <form onSubmit={changePassword}>
-          <TextInput label="Şu anki parola" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
-          <TextInput label="Yeni parola" type="password" autoComplete="new-password" required minLength={12} value={next} onChange={(e) => setNext(e.target.value)} />
-          <TextInput label="Yeni parola (tekrar)" type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
+          <PasswordInput label="Şu anki parola" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+          <PasswordInput label="Yeni parola" strength autoComplete="new-password" required minLength={12} maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} />
+          <PasswordInput label="Yeni parola (tekrar)" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
           <Button type="submit" busy={busy}>
             Parolayı değiştir
           </Button>

@@ -108,6 +108,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):
+        if exc.status_code == 403:
+            # Every refused access decision is logged (ASVS 7.2.2); sign-in failures are in the audit log.
+            log.warning("access denied: %s %s", request.method, request.url.path)
         template = ERROR_TEMPLATES.get(exc.status_code)
         if template is None or not _wants_html(request):
             return await http_exception_handler(request, exc)
