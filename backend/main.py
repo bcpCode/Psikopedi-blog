@@ -17,7 +17,7 @@ from .database import ensure_schema_is_current, make_engine, make_session_factor
 from .headers import OriginCheckMiddleware, SecurityHeadersMiddleware
 from .mail import Mailer
 from .ratelimit import RateLimiter
-from .routers import admin, articles, auth, media, taxonomy, team
+from .routers import admin, articles, auth, media, panel, taxonomy, team
 from .storage import LocalStorage
 
 log = logging.getLogger("psikopedi")
@@ -77,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin.router)
     app.include_router(taxonomy.router)
     app.include_router(media.router)
+    app.include_router(panel.router)
 
     frontend_path = BASE_DIR / "frontend"
     if frontend_path.exists():

@@ -46,3 +46,7 @@ __pycache__/
 
 # Uploaded images (MEDIA_ROOT)
 media/
+
+# Admin panel build (panel/)
+panel/node_modules/
+panel/dist/

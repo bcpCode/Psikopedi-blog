@@ -47,6 +47,14 @@ def _send_invite(
     background.add_task(request.app.state.mailer.send, mail)
 
 
+@router.get("/directory")
+def directory(auth: Auth = Depends(require_permission(Perm.WRITE_ANY_ARTICLE)), db: Session = Depends(get_db)):
+    """Names and roles of the active team, for editors' filters. No e-mail addresses."""
+    with db.begin():
+        rows = db.scalars(select(User).where(User.status == UserStatus.ACTIVE).order_by(User.display_name))
+        return [{"id": u.id, "display_name": u.display_name, "role": u.role} for u in rows]
+
+
 @router.get("/users", response_model=list[UserOut])
 def list_users(auth: Auth = Depends(admin_only), db: Session = Depends(get_db)):
     with db.begin():

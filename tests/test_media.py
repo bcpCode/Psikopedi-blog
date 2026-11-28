@@ -7,7 +7,7 @@ import zlib
 import pytest
 from PIL import Image
 
-from .conftest import sign_in
+from .conftest import publishable, sign_in
 
 MEDIA = "/api/v1/admin/media"
 POSTS = "/api/v1/admin/posts"
@@ -207,12 +207,9 @@ def test_library_images_in_posts_and_as_cover(media_client):
     media = upload(media_client, photo(), alt="Kütüphanedeki alt metin", caption="Kütüphane altyazısı").json()
     post = media_client.post(
         POSTS,
-        json={
-            "title": "Görselli",
-            "category": "iliskiler",
-            "content_json": _doc(media["id"]),
-            "cover_media_id": media["id"],
-        },
+        json=publishable(
+            title="Görselli", category="iliskiler", content_json=_doc(media["id"]), cover_media_id=media["id"]
+        ),
     ).json()
     html = post["content_html"]
     assert '<picture><source type="image/webp" srcset="/media/' in html

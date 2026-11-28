@@ -11,7 +11,7 @@ from backend.models import Post, PostStatus
 from backend.utils import slugify
 from backend.worker import run_once
 
-from .conftest import sign_in
+from .conftest import publishable, sign_in
 
 POSTS = "/api/v1/admin/posts"
 
@@ -35,7 +35,7 @@ DOC = {
 
 
 def _create(client, **fields):
-    res = client.post(POSTS, json={"title": "Yeni Yazı", "category": "farkindalik", **fields})
+    res = client.post(POSTS, json=publishable(**{"title": "Yeni Yazı", "category": "farkindalik", **fields}))
     assert res.status_code == 201, res.text
     return res.json()
 
@@ -270,7 +270,13 @@ def test_author_workflow(client, make_member, make_client):
     assert submitted.status_code == 200 and submitted.json()["status"] == "in_review"
     # Still editable while in review, and can be withdrawn.
     assert (
-        client.patch(f"{POSTS}/{post['id']}", json={"version": submitted.json()["version"], "excerpt": "x"}).status_code
+        client.patch(
+            f"{POSTS}/{post['id']}",
+            json={
+                "version": submitted.json()["version"],
+                "excerpt": "İncelemedeyken yazarın düzelttiği, yayın için yeterince uzun bir özet.",
+            },
+        ).status_code
         == 200
     )
     assert _act(client, post, "withdraw").json()["status"] == "draft"

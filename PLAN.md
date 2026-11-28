@@ -341,34 +341,41 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 **Amaç:** Teknik olmayan bir yazarın yazı ve görselleri istediği gibi düzenleyip, yayından önce kontrol edip, güvenle yayınlayabilmesi.
 
 **Panel iskeleti**
-- [ ] `/panel` altında SPA (K7). Türkçe arayüz, mevcut çizgi roman temasının sadeleştirilmiş hâli. Mobilde de kullanılabilir.
-- [ ] Gösterge paneli: taslaklar, incelemedekiler, zamanlananlar, son yorumlar (onay bekleyen sayısı), son 30 günün en çok okunanları.
-- [ ] Yazı listesi: durum, kategori, yazar filtreleri; arama; toplu işlem (arşivle, kategori değiştir).
+- [x] `/panel` altında tek sayfalık uygulama (`panel/`: Vite + React 19 + TypeScript + Tiptap 3). Türkçe arayüz, çizgi roman temasının sakinleştirilmiş hâli; dar ekranda açılır menü. FastAPI derlenmiş dosyaları sunuyor (`backend/routers/panel.py`): her `/panel/...` adresi `index.html`'e düşüyor, hash'li dosyalar kalıcı önbellekte, hepsi `X-Robots-Tag: noindex`. Docker imajı paneli ayrı bir Node aşamasında derliyor; son imajda Node yok.
+- [x] Giriş akışları: e-posta/parola, doğrulama kodu ya da kurtarma kodu; ilk girişte QR kodlu 2FA kurulumu ve kurtarma kodlarını indirme/kopyalama; davet (`/panel/davet#token`) ve parola sıfırlama (`/panel/sifre-sifirla#token`) ekranları; token sayfa açıldıktan sonra adres çubuğundan siliniyor.
+- [x] Pano: durumlara göre sayılar, inceleme bekleyenler, zamanlananlar, son taslaklar. Onay bekleyen yorumlar H7'de, okunma sayıları H8'de buraya eklenecek.
+- [x] Yazı listesi: durum, kategori, yazar (editörlere `GET /api/v1/team/directory`), başlıkta arama, sayfalama, çöp kutusu görünümü; editörlere toplu işlem (arşivle, kategoriye taşı, çöpten geri al, yöneticiye kalıcı sil).
 
 **Editör**
-- [ ] Tiptap ile blok tabanlı editör: başlıklar (H2–H4), kalın/italik/altı çizili, bağlantı, madde ve numaralı liste, alıntı, ayraç, tablo, kod.
-- [ ] Görsel bloğu: medya kütüphanesinden seçme ya da sürükle-bırak/yapıştır ile yükleme; **hizalama** (sola, ortaya, sağa, tam genişlik), **boyut** (küçük, orta, büyük, tam), **altyazı** ve **kaynak**, alt metin. İki ya da üç görsellik galeri bloğu.
-- [ ] Özel bloklar: "Bilgi kutusu", "Uyarı" (ör. "Bu yazı tıbbi tavsiye değildir"), "Alıştırma" (adım adım egzersiz), "Öne çıkan alıntı", YouTube gömme (yalnızca `youtube-nocookie.com`, tıklanınca yüklenir).
-- [ ] Otomatik kayıt (birkaç saniye hareketsizlikte), "kaydedildi" göstergesi, sayfadan ayrılırken kaydedilmemiş değişiklik uyarısı. İki kişi aynı yazıyı açarsa uyarı (iyimser kilit: `updated_at` sürüm kontrolü).
-- [ ] Yan panel: kategori, etiketler (otomatik tamamlama), kapak görseli, özet, slug, yazar, kaynakça (isteğe bağlı), yorumlara açık/kapalı, öne çıkar.
-- [ ] SEO paneli: meta başlık/açıklama (karakter sayacı), Google sonuç önizlemesi, sosyal medya kart önizlemesi, canonical, `noindex`.
-- [ ] **Önizleme:** yazı, herkese açık sitedeki görünümüyle (masaüstü ve mobil genişlikte) açılır. Paylaşılabilir önizleme bağlantısı: imzalı, süreli, `noindex`.
-- [ ] **Yayın kontrol listesi** (yayınla butonundan önce): başlık var, özet 50–160 karakter, kategori seçili, kapak ya da illüstrasyon, tüm görsellerde alt metin, kırık iç bağlantı yok, en az bir H2 (uyarı düzeyinde), meta açıklama dolu. Eksikler tıklanınca ilgili alana gider.
-- [ ] Yayınla / zamanla / incelemeye gönder / yayından kaldır; her eylem denetim kaydına.
-- [ ] Revizyon geçmişi: sürümleri listele, farkı göster, geri yükle.
+- [x] Tiptap: ara/alt/küçük başlık (H2–H4), kalın, italik, altı çizili, üstü çizili, bağlantı (yalnızca https, mailto, site yolu), madde ve numaralı liste, alıntı, ayraç, tablo (satır/sütun ekle-sil), kod; geri al/yinele.
+- [x] Görsel bloğu: kütüphaneden seçme ya da editöre sürükle-bırak/yapıştır ile yükleme (önce kütüphaneye gidiyor). Seçilince hizalama (sola, ortaya, sağa, geniş), boyut (küçük, orta, büyük, tam), alt metin, altyazı, kaynak; alt metni eksik görselde kırmızı uyarı. 2–3 görsellik galeri. Başka sitelerden yapıştırılan görseller düşüyor.
+- [x] Özel bloklar: bilgi / uyarı / alıştırma kutusu, öne çıkan alıntı, YouTube (adres yapıştırılıyor; okur tıklayana kadar YouTube'dan bir şey yüklenmiyor). Düğüm adları ve öznitelikleri sunucudaki çizimle (`backend/content.py`) birebir aynı.
+- [x] Otomatik kayıt: taslaklarda son değişiklikten 3 saniye sonra; Ctrl+S; "Kaydediliyor / Kaydedildi 12:03 / Kaydedilemedi" göstergesi; kaydedilmemiş değişiklikle sayfadan çıkarken uyarı. **Yayındaki yazılar elle kaydediliyor** ("Değişiklikleri yayınla"), çünkü değişiklik anında okura gider; "küçük düzeltme" seçeneği "son güncelleme" tarihini değiştirmiyor. Başka biri arada kaydettiyse (409) kayıt duruyor ve "güncel hâli yükle" uyarısı çıkıyor; kimsenin değişikliği sessizce ezilmiyor. İlk kayıtta yazı oluşturulurken yazılmaya devam edilen metin kaybolmuyor.
+- [x] Yan panel: durum ve eylemler, kontrol listesi, kategori, etiketler (otomatik tamamlama; yeni etiketi yalnızca editör oluşturabiliyor), kapak görseli ve kapak alt metni, adres (slug), yorumlara açık/kapalı, yazar, kaynakça. Öne çıkarma ayrı ekranda.
+- [x] SEO paneli: arama başlığı (60) ve açıklaması (160) sayaçlı; Google sonuç önizlemesi; sosyal medya kartı önizlemesi (kapağın 1200×630 kırpımıyla); kanonik adres; `noindex`.
+- [x] Önizleme: yazı, sitenin kendi sayfasında masaüstü ve telefon genişliğinde açılıyor. Paylaşılabilir bağlantı imzalı, 7 gün geçerli, başka bir yazıya taşınamıyor, çöpe giden yazıda çalışmıyor; sayfa `noindex`. Bunun için herkese açık sayfaların yalnızca sitenin kendisi tarafından çerçevelenmesine izin verildi (`frame-ancestors 'self'`); panel ve API hiç çerçevelenemiyor.
+- [x] **Yayın kontrol listesi** (`backend/checklist.py`), sunucuda da zorunlu: hata düzeyinde başlık, özet 50–160 karakter, metin, tüm görsellerde alt metin, site içi bağlantıların açılması, arama açıklaması; uyarı düzeyinde ara başlık ve kapak görseli. Eksik varken "Yayınla" ve "Zamanla" pasif; API de 409 ile reddediyor. Maddeye tıklayınca ilgili alana gidiliyor.
+- [x] Eylemler role ve duruma göre: incelemeye gönder / geri çek, yayınla, zamanla (İstanbul saatiyle tarih seçici), zamanlamayı kaldır, yayından kaldır, arşivle, arşivden çıkar, çöp kutusuna taşı. Hepsi denetim kaydında.
+- [x] Sürüm geçmişi: sürümler listesi, seçilen sürümle şimdiki metin arasındaki sözcük farkı (silinen/eklenen), geri yükleme.
 
 **Diğer ekranlar**
-- [ ] Öne çıkanlar: ana sayfa yuvalarını sürükle-bırak ile düzenleme.
-- [ ] Yorum moderasyonu: onay bekleyenler; onayla/reddet/spam; ekip adına yanıt yaz. Klavye kısayollarıyla hızlı moderasyon. Yeni yorum gelince ekibe e-posta bildirimi (isteğe bağlı, günlük özet olarak da seçilebilir).
-- [ ] Kategori ve etiket yönetimi (renk ve illüstrasyon seçimi dahil); sabit sayfalar; site ayarları (başlık, sosyal hesaplar, duyuru bandı, menü bağlantıları).
-- [ ] Ekip: davet gönder, rol değiştir, askıya al, 2FA sıfırla (admin, denetim kaydıyla).
-- [ ] Denetim kaydı görüntüleyici (yalnızca admin).
+- [x] Öne çıkanlar: sürükle-bırak ile sıralama (ilk yazı büyük yuva), yayındaki yazılardan ekleme, en fazla 5.
+- [ ] Yorum moderasyonu: yorumlar H7'de geliyor; ekranı onunla birlikte.
+- [x] Medya: sürükle-bırak çoklu yükleme, arama, "yüklediklerim" ve "kullanılmayanlar" filtreleri; görsele tıklayınca odak noktası seçimi ve sosyal medya kırpımının önizlemesi, alt metin/altyazı/kaynak, kullanıldığı yerler, kullanılmıyorsa silme.
+- [x] Kategoriler (ad, açıklama, renk, çizim, sıra; içinde yazı olan silinemiyor) ve etiketler (ekle, yeniden adlandır, sil); sabit sayfalar (önerilen: Hakkında, İletişim, Gizlilik, Yorum kuralları) aynı editörle; site ayarları (kimlik, duyuru bandı, sosyal hesaplar, menü bağlantıları).
+- [x] Ekip: davet, rol değiştirme, askıya alma/etkinleştirme, daveti yenileme, 2FA sıfırlama; kişi kendi rolünü ve durumunu değiştiremiyor.
+- [x] Denetim kaydı görüntüleyici (yalnızca yönetici), sayfalı, Türkçe işlem adlarıyla.
+- [x] Hesabım: profil fotoğrafı, parola değiştirme, açık oturumlar (tek tek ya da "diğer tüm cihazlardan çık"), yeni kurtarma kodları.
 
 **Kabul kriterleri**
-- Test senaryosu, panelin hiç anlatılmadığı biri tarafından tamamlanabiliyor: "İki görselli (biri sola hizalı, biri tam genişlik, ikisi de altyazılı) bir yazı yaz, önizle, kontrol listesini geçir, yarın 09:00'a zamanla."
-- Kontrol listesi eksikken "Yayınla" pasif; eksikler listeleniyor.
-- Playwright uçtan uca testleri: yazı oluşturma → önizleme → yayın → herkese açık sayfada görünme; yorum moderasyonu akışı.
-- Panel `noindex` ve `robots.txt` ile kapalı; giriş yapmamış biri `/panel`'e girdiğinde giriş sayfasına yönleniyor.
+- [x] Planın senaryosu tarayıcıda otomatik test olarak çalışıyor (`tests/e2e/test_panel.py`): iki görsel yüklenip biri sola küçük, biri tam genişlikte, ikisi de altyazılı yerleştiriliyor; kayıt, kontrol listesinin "Yayına hazır" olması, önizlemede iki görselin doğru sınıf ve altyazıyla görünmesi, yarın 09:00'a zamanlama ve yazının henüz herkese açık olmaması. "Panelin hiç anlatılmadığı biri" denemesi müşteriyle yapılacak (H11'deki eğitimden önce).
+- [x] Kontrol listesi eksikken "Yayınla" pasif, eksikler listeleniyor; API de aynı kuralla reddediyor (test).
+- [x] Playwright testleri (4): yazı oluşturma → önizleme → zamanlama; oluşturma → yayın → sitede görünme; yazarın yayınlayamayıp incelemeye gönderebilmesi ve yönetim menülerini görmemesi; oturumsuz panelin giriş ekranında istek döngüsüne girmemesi. Her testte tarayıcıda yakalanmamış JavaScript hatası olmadığı da kontrol ediliyor. CI'da ayrı `e2e` işi. Yorum moderasyonu testi H7'de.
+- [x] Panel `noindex` (başlık ve meta etiketi); giriş yapmamış biri `/panel`'de giriş ekranını görüyor. `robots.txt` H8'de.
+- [x] Sunucu tarafında: oturum gerektiren her `/api/v1` yolu, API şemasından otomatik üretilen bir testle oturumsuz istekte 401 döndürüyor (yeni bir uç nokta kendiliğinden kapsanıyor).
+- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
+
+**Bu hedefte yakalanan hatalar:** (1) "her yol bir erişim testine bağlı" testi, bu FastAPI sürümü alt router'ları `app.routes`'ta göstermediği için hiçbir yolu görmüyordu ve boşuna geçiyordu; artık API şemasını kullanıyor ve boş listede kırılıyor. (2) Oturumsuz panel, oturum kontrolü 401 alınca sonsuz istek döngüsüne giriyordu. (3) Araç çubuğu düğmeleri her tuşta yeniden oluşturulduğu için tıklamalar kaybolabiliyordu. (4) Yazı açılır açılmaz "kaydedilmemiş değişiklik" görünüyordu. (5) Sitenin kendi güvenlik başlığı önizleme çerçevesini engelliyordu. Hepsi düzeltildi ve testle korunuyor.
 
 ---
 

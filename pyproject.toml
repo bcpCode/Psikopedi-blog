@@ -2,7 +2,9 @@
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-p no:cacheprovider"
+# Browser tests (tests/e2e) run only when asked: pytest -m e2e
+addopts = "-p no:cacheprovider -m 'not e2e'"
+markers = ["e2e: end-to-end tests in a real browser (needs the built panel and Playwright)"]
 filterwarnings = [
     "error::sqlalchemy.exc.SAWarning",
     # Raised by Starlette's TestClient itself, nothing to fix on our side.

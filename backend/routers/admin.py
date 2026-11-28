@@ -4,13 +4,16 @@ Authors see and change only their own posts, and only while they are drafts
 or in review. Editors work on every post. Every change is in the audit log.
 """
 
+import time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .. import audit, posts, publishing, repository
+from .. import audit, checklist, posts, publishing, repository
+from ..config import Settings, get_settings
+from ..crypto import preview_token
 from ..database import get_db
 from ..models import Category, Post, PostRevision, PostStatus
 from ..permissions import Perm, has_permission
@@ -58,6 +61,7 @@ def list_posts(
     status_: Annotated[PostStatus | None, Query(alias="status")] = None,
     category: str | None = Query(default=None, max_length=60),
     q: str | None = Query(default=None, max_length=100, pattern=r"^[^\x00]*$"),
+    author_id: int | None = Query(default=None, ge=1, le=repository.MAX_ID),
     trash: bool = Query(default=False, description="List deleted posts instead"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -69,6 +73,8 @@ def list_posts(
         stmt = stmt.where(Post.status == status_)
     if category:
         stmt = stmt.join(Post.category).where(Category.slug == category)
+    if author_id:
+        stmt = stmt.where(Post.author_id == author_id)
     if q:
         stmt = stmt.where(Post.title.ilike(f"%{q}%"))
     with db.begin():
@@ -127,6 +133,15 @@ def transition(
     """Move a post through the workflow: submit, withdraw, publish, schedule, unschedule, unpublish, archive, restore."""
     post = _post_or_404(db, post_id, auth)
     before = post.status
+    rule = publishing.TRANSITIONS[payload.action]
+    if payload.action in ("publish", "schedule") and has_permission(auth.user.role, rule.needs):
+        problems = checklist.blocking(checklist.run(db, post))
+        if problems:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail={"message": "Yayın kontrol listesi tamamlanmadı.", "checklist": checklist.as_dicts(problems)},
+            )
     try:
         publishing.apply(post, payload.action, auth.user.role, at=payload.scheduled_at)
     except PermissionError as exc:
@@ -138,6 +153,34 @@ def transition(
     _audit(db, auth, "post.transition", post, step=payload.action, **{"from": before, "to": post.status})
     db.commit()
     return AdminPostOut.of(post)
+
+
+@router.get("/posts/{post_id}/checklist")
+def get_checklist(post_id: PostId, auth: Auth = Depends(can_write), db: Session = Depends(get_db)):
+    """What is missing before the post can be published. Errors block publishing; warnings do not."""
+    with db.begin():
+        post = _post_or_404(db, post_id, auth)
+        checks = checklist.run(db, post)
+    return {"ready": not checklist.blocking(checks), "checks": checklist.as_dicts(checks)}
+
+
+PREVIEW_DAYS = 7
+
+
+@router.post("/posts/{post_id}/preview-link")
+def preview_link(
+    post_id: PostId,
+    auth: Auth = Depends(can_write),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    """A link anyone can open for 7 days to read the post as it is now, even unpublished."""
+    with db.begin():
+        post = _post_or_404(db, post_id, auth)
+        audit.record(db, "post.preview_link", actor=auth.user, target_type="post", target_id=post.id)
+    expires = int(time.time()) + PREVIEW_DAYS * 86400
+    token = preview_token(settings.secret_key, post.id, expires)
+    return {"url": f"{settings.public_base_url}/article.html?onizleme={token}", "token": token, "expires_at": expires}
 
 
 # --- Trash -----------------------------------------------------------------

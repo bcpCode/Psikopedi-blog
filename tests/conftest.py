@@ -47,6 +47,23 @@ OWNER_URL = normalize_database_url(
 REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://127.0.0.1:6379/15")
 
 SECRET_KEY = "test-secret-that-is-long-enough-for-hs256"
+
+# Fields that let a post pass the publishing checklist (backend/checklist.py).
+PUBLISHABLE = {
+    "excerpt": "Bu yazı, yayın kontrol listesinden geçmek için yeterince uzun bir özet taşıyor.",
+    "meta_description": "Arama motorları için kısa bir açıklama.",
+    "content_html": "<h2>Giriş</h2><p>Yazının metni burada.</p>",
+}
+
+
+def publishable(**fields) -> dict:
+    """A post payload that can be published; `fields` override the defaults."""
+    base = dict(PUBLISHABLE)
+    if "content_json" in fields:
+        base.pop("content_html")
+    return {**base, **fields}
+
+
 BASE_URL = "https://testserver"
 PASSWORD = "correct horse battery staple"
 

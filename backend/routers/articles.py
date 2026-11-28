@@ -4,14 +4,18 @@ Paths and field names match what the current frontend reads; goal H6 moves
 the public site to server-rendered pages.
 """
 
+import time
+
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import repository
+from ..config import Settings, get_settings
+from ..crypto import read_preview_token
 from ..database import get_db
-from ..models import Category, Page
+from ..models import Category, Page, Post
 from ..post_schemas import CategoryOut, PageOut, PostOut, PostSummary, TagWithCount
 from ..schemas import NO_NUL
 from .taxonomy import current_settings
@@ -59,6 +63,23 @@ def get_article(
     if result is None:
         raise HTTPException(status_code=404, detail="Article not found")
     return result
+
+
+@router.get("/preview/{token}", response_model=PostOut)
+def preview(
+    response: Response,
+    token: str = Path(max_length=120, pattern=r"^[0-9]+\.[0-9]+\.[A-Za-z0-9_=-]+$"),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    """A post shared with a preview link, in whatever status it is. Never indexed."""
+    post_id = read_preview_token(settings.secret_key, token, time.time())
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    with db.begin():
+        post = db.get(Post, post_id) if post_id else None
+        if post is None or post.deleted_at is not None:
+            raise HTTPException(status_code=404, detail="Önizleme bağlantısı geçersiz ya da süresi dolmuş.")
+        return PostOut.of(post)
 
 
 @router.get("/articles/{slug}/related", response_model=list[PostSummary])

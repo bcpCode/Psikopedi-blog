@@ -11,18 +11,32 @@ function showError(message) {
 async function init() {
   const params = new URLSearchParams(location.search);
   const idOrSlug = params.get('id') || params.get('slug');
-  if (!idOrSlug) return showError('Yazı bulunamadı.');
+  // A preview link from the panel: the post as it is now, whatever its status.
+  const preview = params.get('onizleme');
+  if (!idOrSlug && !preview) return showError('Yazı bulunamadı.');
+  if (preview) {
+    const robots = document.createElement('meta');
+    robots.name = 'robots';
+    robots.content = 'noindex, nofollow';
+    document.head.appendChild(robots);
+  }
 
   let article;
   let categories = [];
   try {
     [{ data: article }, categories] = await Promise.all([
-      getJSON(`/api/articles/${encodeURIComponent(idOrSlug)}`),
+      getJSON(preview ? `/api/preview/${encodeURIComponent(preview)}` : `/api/articles/${encodeURIComponent(idOrSlug)}`),
       getCategories().catch(() => []),
     ]);
   } catch (err) {
     console.error(err);
-    return showError('Bu yazı yüklenemedi ya da artık yayında değil.');
+    return showError(preview ? 'Önizleme bağlantısı geçersiz ya da süresi dolmuş.' : 'Bu yazı yüklenemedi ya da artık yayında değil.');
+  }
+  if (preview) {
+    const note = document.createElement('p');
+    note.className = 'preview-note';
+    note.textContent = 'Önizleme: bu yazı henüz okurlara açık olmayabilir.';
+    $('[data-article]').prepend(note);
   }
 
   document.title = `${article.title} | Psikopedi`;

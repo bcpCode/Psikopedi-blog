@@ -2,16 +2,19 @@
 
 import pytest
 
-from .conftest import sign_in
+from .conftest import publishable, sign_in
 
 ADMIN = "/api/v1/admin"
 
 
 def _post(client, **fields):
-    res = client.post(f"{ADMIN}/posts", json={"title": "Etiketli Yazı", "category": "iliskiler", **fields})
+    res = client.post(
+        f"{ADMIN}/posts", json=publishable(**{"title": "Etiketli Yazı", "category": "iliskiler", **fields})
+    )
     assert res.status_code == 201, res.text
     post = res.json()
-    client.post(f"{ADMIN}/posts/{post['id']}/transition", json={"action": "publish"})
+    published = client.post(f"{ADMIN}/posts/{post['id']}/transition", json={"action": "publish"})
+    assert published.status_code == 200, published.text
     return post
 
 

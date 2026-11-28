@@ -2,6 +2,8 @@ import pytest
 
 from backend.seed import SAMPLE_ARTICLES
 
+from .conftest import publishable
+
 
 def test_health(client):
     assert client.get("/api/health").json() == {"status": "ok"}
@@ -41,7 +43,7 @@ def test_search(client):
 
 
 def test_data_persists_across_app_restarts(make_client, auth_headers, client):
-    created = client.post("/api/v1/admin/posts", json={"title": "Kalıcı Yazı", "category": "iliskiler"}).json()
+    created = client.post("/api/v1/admin/posts", json=publishable(title="Kalıcı Yazı", category="iliskiler")).json()
     client.post(f"/api/v1/admin/posts/{created['id']}/transition", json={"action": "publish"})
     restarted = make_client()
     assert restarted.get(f"/api/articles/{created['slug']}").status_code == 200
@@ -83,9 +85,13 @@ def test_reading_time_ignores_html(client):
 def test_security_headers(client):
     res = client.get("/")
     csp = res.headers["Content-Security-Policy"]
-    assert "frame-ancestors 'none'" in csp and "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+    # Public pages: framed only by this site (the panel's preview); the panel and API: never.
+    assert "frame-ancestors 'self'" in csp and "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
     assert res.headers["X-Content-Type-Options"] == "nosniff"
-    assert res.headers["X-Frame-Options"] == "DENY"
+    assert res.headers["X-Frame-Options"] == "SAMEORIGIN"
+    for private in ("/panel/", "/api/health"):
+        headers = client.get(private).headers
+        assert "frame-ancestors 'none'" in headers["Content-Security-Policy"] and headers["X-Frame-Options"] == "DENY"
     assert "Strict-Transport-Security" not in res.headers
     # Swagger UI needs its inline bootstrap script.
     assert "'unsafe-inline'" in client.get("/docs").headers["Content-Security-Policy"]

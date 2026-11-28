@@ -46,6 +46,25 @@ def rate_limit_key(secret_key: str, value: str) -> str:
     return hmac.new(_derive(secret_key, b"ratelimit"), value.encode(), hashlib.sha256).hexdigest()[:32]
 
 
+def preview_token(secret_key: str, post_id: int, expires: int) -> str:
+    """A link that shows one post, whatever its status, until `expires` (Unix time)."""
+    body = f"{post_id}.{expires}"
+    mac = hmac.new(_derive(secret_key, b"preview"), body.encode(), hashlib.sha256).digest()[:18]
+    return f"{body}.{base64.urlsafe_b64encode(mac).decode()}"
+
+
+def read_preview_token(secret_key: str, token: str, now: float) -> int | None:
+    """The post id, if the token is genuine and has not expired."""
+    parts = token.split(".")
+    if len(parts) != 3 or not (parts[0].isdigit() and parts[1].isdigit()):
+        return None
+    body = f"{parts[0]}.{parts[1]}"
+    mac = hmac.new(_derive(secret_key, b"preview"), body.encode(), hashlib.sha256).digest()[:18]
+    if not hmac.compare_digest(base64.urlsafe_b64encode(mac).decode(), parts[2]) or int(parts[1]) < now:
+        return None
+    return int(parts[0])
+
+
 class SecretBox:
     """Encrypts small secrets (TOTP seeds) with a key derived from SECRET_KEY."""
 

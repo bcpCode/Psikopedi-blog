@@ -62,6 +62,59 @@ jobs:
         run: PSIKOPEDI_DATABASES="psikopedi_test" sh deploy/postgres/init-db.sh
       - run: pytest -q
 
+  panel:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: panel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Known vulnerabilities in the panel's runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - run: npm run build # type-checks, then bundles
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panel-dist
+          path: panel/dist
+
+  e2e:
+    needs: panel
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 30
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: panel-dist
+          path: panel/dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: PSIKOPEDI_DATABASES="psikopedi_test" sh deploy/postgres/init-db.sh
+      - name: The panel in a real browser
+        run: pytest -q -m e2e tests/e2e
+
   load:
     runs-on: ubuntu-latest
     services:

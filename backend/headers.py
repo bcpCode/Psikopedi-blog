@@ -16,9 +16,12 @@ SITE_CSP = "; ".join(
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
-        "frame-ancestors 'none'",
+        # Public pages may be framed by this site only: the panel's preview shows them in an iframe.
+        "frame-ancestors 'self'",
     ]
 )
+# The panel itself is never framed (clickjacking).
+PANEL_CSP = SITE_CSP.replace("frame-ancestors 'self'", "frame-ancestors 'none'")
 
 # Swagger UI and ReDoc ship an inline bootstrap script, so they get a looser policy.
 DOCS_PATHS = ("/docs", "/redoc")
@@ -35,7 +38,6 @@ DOCS_CSP = "; ".join(
 
 STATIC_HEADERS = {
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
@@ -78,8 +80,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
         for name, value in STATIC_HEADERS.items():
             response.headers.setdefault(name, value)
-        csp = DOCS_CSP if request.url.path.startswith(DOCS_PATHS) else SITE_CSP
+        path = request.url.path
+        private = path.startswith(("/panel", "/api/")) or path.startswith(DOCS_PATHS)
+        csp = DOCS_CSP if path.startswith(DOCS_PATHS) else PANEL_CSP if private else SITE_CSP
         response.headers.setdefault("Content-Security-Policy", csp)
+        response.headers.setdefault("X-Frame-Options", "DENY" if private else "SAMEORIGIN")
         if self.hsts:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response

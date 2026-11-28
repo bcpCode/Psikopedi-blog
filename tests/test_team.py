@@ -75,6 +75,12 @@ def test_every_api_route_is_covered_by_an_access_test(client):
         "/api/v1/admin/posts/{post_id}/revisions/{revision_id}/restore",
         "/api/v1/admin/featured",
         "/api/v1/admin/stats",
+        "/api/v1/admin/posts/{post_id}/checklist",
+        "/api/v1/admin/posts/{post_id}/preview-link",
+        "/api/v1/admin/media",
+        "/api/v1/admin/media/{media_id}",
+        "/api/v1/admin/media/{media_id}/usage",
+        "/api/v1/team/directory",
         "/api/v1/admin/categories",
         "/api/v1/admin/categories/{category_id}",
         "/api/v1/admin/tags",
@@ -105,8 +111,12 @@ def test_every_api_route_is_covered_by_an_access_test(client):
         "/api/v1/auth/2fa/setup",
         "/api/v1/auth/2fa/confirm",
         "/api/v1/auth/2fa/recovery-codes",
+        "/api/v1/auth/avatar",
     }
-    routes = {r.path for r in client.app.routes if getattr(r, "path", "").startswith("/api/v1")}
+    # The OpenAPI schema lists every route, including those of included routers
+    # (app.routes does not flatten them in this FastAPI version).
+    routes = {path for path in client.app.openapi()["paths"] if path.startswith("/api/v1")}
+    assert len(routes) > 40, "the route list looks empty: this test would pass without checking anything"
     assert routes <= known | public_auth | session_auth, routes - known - public_auth - session_auth
 
 
@@ -352,3 +362,35 @@ def test_revoke_sessions_command(cli_env, client, editor):
     sign_in(client, editor)
     assert cli.main(["revoke-sessions", "--email", editor.email]) == 0
     assert client.get("/api/v1/auth/session").status_code == 401
+
+
+PUBLIC_V1 = {
+    "/api/v1/auth/login",
+    "/api/v1/auth/login/2fa",
+    "/api/v1/auth/password-reset",
+    "/api/v1/auth/password-reset/confirm",
+    "/api/v1/auth/invites/lookup",
+    "/api/v1/auth/invites/accept",
+}
+
+
+def _concrete(path: str) -> str:
+    """Fill path parameters with values that pass validation."""
+    import re as _re
+
+    path = path.replace("{media_id}", "6b8f5c9e-0000-4000-8000-000000000000")
+    return _re.sub(r"\{[a-z_]+\}", "1", path)
+
+
+def test_every_private_route_refuses_requests_without_a_session(make_client):
+    """Generated from the API schema, so a new endpoint is covered without anyone remembering to."""
+    c = make_client()
+    checked = 0
+    for path, methods in c.app.openapi()["paths"].items():
+        if not path.startswith("/api/v1") or path in PUBLIC_V1:
+            continue
+        for method in methods:
+            res = c.request(method.upper(), _concrete(path), json={})
+            assert res.status_code == 401, (method, path, res.status_code, res.text[:200])
+            checked += 1
+    assert checked > 40

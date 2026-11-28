@@ -3,7 +3,7 @@
 A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style frontend. Readers browse short articles by category; a small team writes them through an API protected by sessions and two-factor sign-in.
 
 [![CI](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml/badge.svg)](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-274%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-296%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SQLAlchemy%202-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
@@ -12,7 +12,7 @@ A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style f
 
 ![Filtering by category, searching and opening an article](docs/screenshots/demo-desktop.gif)
 
-> **Status:** being turned into a production blog. The goal-based roadmap is in [PLAN.md](PLAN.md) (Turkish). Done so far: H1, a real PostgreSQL database with migrations; H2, team accounts with two-factor login; H3, drafts, review, scheduling and the content pipeline; H4, image uploads and the media library.
+> **Status:** being turned into a production blog. The goal-based roadmap is in [PLAN.md](PLAN.md) (Turkish). Done so far: H1, a real PostgreSQL database with migrations; H2, team accounts with two-factor login; H3, drafts, review, scheduling and the content pipeline; H4, image uploads and the media library; H5, the admin panel.
 
 ## Why I built this
 
@@ -45,6 +45,12 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 |---|---|---|
 | ![Home page with category cards and hero](docs/screenshots/home.png) | ![Article page](docs/screenshots/article.png) | ![Home page on a phone](docs/screenshots/mobile.png) |
 
+The admin panel at `/panel`:
+
+| Editor | Posts | Dashboard |
+|---|---|---|
+| ![Post editor with toolbar, publishing checklist and actions](docs/screenshots/panel-editor.png) | ![Post list with filters](docs/screenshots/panel-posts.png) | ![Dashboard with counts per status](docs/screenshots/panel-dashboard.png) |
+
 <details>
 <summary>More: mobile demo, full home page, API docs</summary>
 
@@ -76,7 +82,7 @@ flowchart LR
 
 One process serves both the API and the frontend, so there is no CORS setup and nothing to build: the frontend is plain ES modules.
 
-**Stack:** Python, FastAPI, SQLAlchemy 2, Alembic, psycopg 3, Pydantic, argon2-cffi, pyotp, PostgreSQL 17, Redis 7 · vanilla JavaScript, GSAP for small animations, DOMPurify for article HTML · pytest, Ruff, mypy, GitHub Actions (CodeQL, pip-audit, Trivy, gitleaks), Docker Compose
+**Stack:** React 19, TypeScript, Vite and Tiptap for the panel · Python, FastAPI, SQLAlchemy 2, Alembic, psycopg 3, Pydantic, argon2-cffi, pyotp, PostgreSQL 17, Redis 7 · vanilla JavaScript, GSAP for small animations, DOMPurify for article HTML · pytest, Ruff, mypy, GitHub Actions (CodeQL, pip-audit, Trivy, gitleaks), Docker Compose
 
 ```
 backend/
@@ -105,6 +111,9 @@ backend/
   migrations/       Alembic migrations
   cli.py            management commands (seed, import-sqlite)
   models.py, schemas.py, post_schemas.py, categories.py, seed.py, config.py
+panel/              the admin panel (Vite, React, TypeScript, Tiptap), built into panel/dist
+  src/pages/        sign-in, dashboard, posts, editor, media, site, team, account
+  src/editor/       the editor, its custom blocks and the media picker
 frontend/
   index.html, article.html, home.js, article.js, app.js
   illustrations.js  the drawings
@@ -153,7 +162,9 @@ Moving data from the old SQLite version keeps article ids, so old links still wo
 python -m backend.cli import-sqlite psikopedi.db
 ```
 
-The admin panel arrives with goal H5. Until then the API can be used from `/docs` or a script; sign-in takes two steps and every change needs the CSRF token from the response:
+The admin panel is at http://localhost:8000/panel. To work on it with hot reload, run `npm run dev` in `panel/` (it proxies the API to port 8000) and open http://localhost:5173/panel/. The Docker image builds it in a separate Node stage.
+
+The API can also be used from `/docs` or a script; sign-in takes two steps and every change needs the CSRF token from the response:
 
 ```python
 import httpx
@@ -215,7 +226,7 @@ The full API is documented at `/docs` while the server runs locally.
 
 **Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump` (and, with `BACKUP_MEDIA_DIR`, an archive of the uploaded images); `scripts/restore.sh` restores one into an empty database.
 
-**Tests:** `pytest` runs 274 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every `/api/v1` route has an access test, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. CI runs Ruff, mypy, pip-audit, the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
+**Tests:** `pytest` runs 292 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. `pytest -m e2e` runs 4 browser tests of the panel with Playwright (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
 
 ## Technical decisions
 
@@ -233,12 +244,12 @@ The full API is documented at `/docs` while the server runs locally.
 
 ## Known limitations
 
-- There is no admin panel yet (goal H5); writing happens through the API.
+- Comment moderation arrives with comments (goal H7).
 - Images are stored on the local disk (a Docker volume); an S3-compatible store waits for the hosting decision (goal H10).
 - Animated GIFs become still images (their first frame).
 - Someone who learns the password of an account that has not set up 2FA yet can set it up first. New accounts are asked to set it up right after accepting the invitation.
 
-Next up: see [PLAN.md](PLAN.md). H5 adds the admin panel with the editor, the media library grid and the publishing checklist.
+Next up: see [PLAN.md](PLAN.md). H6 moves the public site to server-rendered pages with a more blog-like layout.
 
 ## License
 

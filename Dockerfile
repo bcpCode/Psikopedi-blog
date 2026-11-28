@@ -1,3 +1,13 @@
+# Stage 1: build the admin panel (a static single-page app). Only its output,
+# panel/dist, goes into the final image; Node does not.
+FROM node:22-slim AS panel
+WORKDIR /panel
+COPY panel/package.json panel/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY panel/ ./
+RUN npm run build
+
+# Stage 2: the application.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -18,6 +28,7 @@ RUN pip install -r requirements.txt
 COPY alembic.ini .
 COPY backend ./backend
 COPY frontend ./frontend
+COPY --from=panel /panel/dist ./panel/dist
 
 # Run as an unprivileged user. Data lives in PostgreSQL; processed images in
 # /app/media, a volume (the only directory the app writes to).
