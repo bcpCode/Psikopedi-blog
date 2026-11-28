@@ -16,6 +16,7 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 
 Environment = Literal["local", "test", "staging", "production"]
 MailBackend = Literal["console", "memory", "smtp"]
+BotCheck = Literal["off", "turnstile"]
 
 MIN_SECRET_LENGTH = 32
 
@@ -72,6 +73,18 @@ class Settings(BaseSettings):
     # Send Strict-Transport-Security; enable only when served over HTTPS.
     enable_hsts: bool = False
 
+    # Readers' likes and comments (H7). Limits are per IP, counted in Redis only.
+    likes_per_minute: int = 30
+    likes_per_hour: int = 300
+    comments_per_minute: int = 2
+    comments_per_day: int = 20
+    # A comment sent sooner than this after the page loaded is a bot filling the form.
+    comment_min_seconds: int = 3
+    # Bot check for comments: Cloudflare Turnstile in deployed environments.
+    bot_check: BotCheck = "off"
+    turnstile_site_key: str = ""
+    turnstile_secret_key: str = ""
+
     # Processed uploads (a Docker volume in compose; see storage.py).
     media_root: Path = BASE_DIR / "media"
     uploads_per_hour: int = 60  # per team member
@@ -117,6 +130,8 @@ class Settings(BaseSettings):
                 problems.append("MAIL_BACKEND=smtp and SMTP_HOST are required")
             if "local" in self.secret_key:
                 problems.append("SECRET_KEY must not be a local development value")
+            if self.bot_check != "turnstile" or not (self.turnstile_site_key and self.turnstile_secret_key):
+                problems.append("BOT_CHECK=turnstile with TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY is required")
             if self.environment == "production" and not self.enable_hsts:
                 problems.append("ENABLE_HSTS must be true in production")
             if problems:

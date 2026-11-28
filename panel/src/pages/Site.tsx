@@ -318,6 +318,7 @@ type Settings = {
   announcement: { active: boolean; text: string; link: string };
   social: Record<"instagram" | "x" | "youtube" | "linkedin" | "spotify", string>;
   menu: { links: { label: string; url: string }[] };
+  comments: { close_after_days: number };
 };
 
 export function SiteSettings() {
@@ -350,6 +351,19 @@ export function SiteSettings() {
         <TextInput label="Metin" maxLength={200} value={settings.announcement.text} onChange={(e) => set("announcement", { text: e.target.value })} />
         <TextInput label="Bağlantı (https://… ya da /yazi/…)" maxLength={300} value={settings.announcement.link} onChange={(e) => set("announcement", { link: e.target.value })} />
         <Button busy={busy} onClick={() => void put("announcement")}>Kaydet</Button>
+      </section>
+      <section className="card">
+        <h2>Yorumlar</h2>
+        <TextInput
+          label="Şu kadar günden eski yazılarda yeni yoruma kapat (0: hiç kapatma)"
+          type="number"
+          min={0}
+          max={3650}
+          value={String(settings.comments.close_after_days)}
+          onChange={(e) => set("comments", { close_after_days: Math.max(0, Number(e.target.value) || 0) })}
+          hint="Tek bir yazıyı kapatmak için yazının ayarlarındaki “Yorumlara açık” kutusunu kaldır."
+        />
+        <Button busy={busy} onClick={() => void put("comments")}>Kaydet</Button>
       </section>
       <section className="card">
         <h2>Sosyal hesaplar</h2>

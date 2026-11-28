@@ -1,6 +1,7 @@
 // The panel: sign-in gate, navigation and routes.
 import { useState, type ReactNode } from "react";
 import { AcceptInvite, ForgotPassword, Login, ResetPassword, SetupTwoFactor } from "./pages/auth";
+import { Comments } from "./pages/Comments";
 import { MediaLibrary } from "./pages/Media";
 import { created, PostEditor } from "./pages/PostEditor";
 import { Dashboard, PostList } from "./pages/Posts";
@@ -38,6 +39,7 @@ function Shell() {
     ["/", "Pano", true],
     ["/yazilar", "Yazılar", true],
     ["/medya", "Medya", true],
+    ["/yorumlar", "Yorumlar", can.moderate(user.role)],
     ["/one-cikanlar", "Öne çıkanlar", can.writeAny(user.role)],
     ["/kategoriler", "Kategori ve etiket", can.manageTaxonomy(user.role)],
     ["/sayfalar", "Sabit sayfalar", can.manageTaxonomy(user.role)],
@@ -99,6 +101,7 @@ function Routes({ path }: { path: string }) {
     return <PostEditor key={id === created.id ? "new" : params.id} id={id} />;
   }
   if (path === "/medya") return <MediaLibrary />;
+  if (path === "/yorumlar") return can.moderate(user.role) ? <Comments /> : forbidden;
   if (path === "/hesabim") return <Account />;
   if (path === "/one-cikanlar") return can.writeAny(user.role) ? <Featured /> : forbidden;
   if (path === "/kategoriler") return can.manageTaxonomy(user.role) ? <Taxonomy /> : forbidden;

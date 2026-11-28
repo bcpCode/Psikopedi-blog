@@ -27,6 +27,19 @@ SITE_CSP = "; ".join(
 # The panel itself is never framed (clickjacking).
 PANEL_CSP = SITE_CSP.replace("frame-ancestors 'self'", "frame-ancestors 'none'")
 
+
+def site_csp(bot_check_origin: str | None = None) -> str:
+    """The site policy, plus the bot-check provider (Cloudflare Turnstile) when comments use it.
+
+    Its script is loaded only when a reader starts writing a comment.
+    """
+    if not bot_check_origin:
+        return SITE_CSP
+    return SITE_CSP.replace("script-src 'self'", f"script-src 'self' {bot_check_origin}").replace(
+        "frame-src 'self'", f"frame-src 'self' {bot_check_origin}"
+    )
+
+
 # Swagger UI and ReDoc ship an inline bootstrap script, so they get a looser policy.
 DOCS_PATHS = ("/docs", "/redoc")
 DOCS_CSP = "; ".join(
@@ -76,9 +89,10 @@ class OriginCheckMiddleware(BaseHTTPMiddleware):
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, hsts: bool = False):
+    def __init__(self, app, hsts: bool = False, site_policy: str = SITE_CSP):
         super().__init__(app)
         self.hsts = hsts
+        self.site_policy = site_policy
 
     async def dispatch(self, request, call_next):
         response = await call_next(request)
@@ -86,7 +100,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             response.headers.setdefault(name, value)
         path = request.url.path
         private = path.startswith(("/panel", "/api/")) or path.startswith(DOCS_PATHS)
-        csp = DOCS_CSP if path.startswith(DOCS_PATHS) else PANEL_CSP if private else SITE_CSP
+        csp = DOCS_CSP if path.startswith(DOCS_PATHS) else PANEL_CSP if private else self.site_policy
         response.headers.setdefault("Content-Security-Policy", csp)
         response.headers.setdefault("X-Frame-Options", "DENY" if private else "SAMEORIGIN")
         if self.hsts:

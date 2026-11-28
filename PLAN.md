@@ -425,26 +425,28 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 **Hesapsız etkileşimin bedeli:** Giriş olmadığı için "bir kişi bir beğeni" kesin olarak sağlanamaz; "bir tarayıcı bir beğeni" sağlanır. Tarayıcı verisini silen biri tekrar beğenebilir. Bir blog için bu kabul edilebilir bir bedel. Yorumlarda ise kimin yazdığı doğrulanamadığı için güvenlik ağı ön moderasyondur.
 
 **Beğeni**
-- [ ] Beğeni butonu: ilk tıklamada tarayıcıda rastgele bir ziyaretçi kimliği üretilir (`localStorage`); sunucuya yalnızca bunun hash'i gider. Çerez kullanılmaz.
-- [ ] Aç/kapa: (`post_id`, `visitor_hash`) birincil anahtarıyla tarayıcı başına bir beğeni; sayaç aynı transaction içinde güncellenir. İyimser arayüz güncellemesi, hata olursa geri alınır.
-- [ ] Hız sınırı: IP başına dakikada ve saatte üst sınır (yalnızca Redis'te, kısa ömürlü). Aşırı beğeni gelen yazılarda uyarı (panelde).
+- [x] Beğeni butonu: ilk tıklamada tarayıcıda rastgele bir ziyaretçi kimliği üretilir (`localStorage`); sunucuya yalnızca bunun hash'i gider. Çerez kullanılmaz. Veritabanı bu hash'in de HMAC'ini saklar (`crypto.visitor_key`).
+- [x] Aç/kapa: (`post_id`, `visitor_hash`) birincil anahtarıyla tarayıcı başına bir beğeni; sayaç aynı transaction içinde güncellenir. İyimser arayüz güncellemesi, hata olursa geri alınır.
+- [x] Hız sınırı: IP başına dakikada ve saatte üst sınır (yalnızca Redis'te, kısa ömürlü; 30/dk, 300/saat). Aşırı beğeni gelen yazılarda uyarı (panelde): son bir saatte 50'den fazla beğeni alan yazılar panoda görünüyor.
 
 **Yorumlar**
-- [ ] Form: takma ad (zorunlu, en fazla 40 karakter) ve yorum (en fazla 2000 karakter). E-posta istenmez.
-- [ ] Gövde düz metin. Satır sonları korunur, bağlantılar otomatik bağlantıya çevrilir ve `rel="nofollow ugc noopener"` alır. HTML kabul edilmez.
-- [ ] **Tüm yorumlar ön moderasyonlu:** ekip onaylamadan yayınlanmaz. Gönderen "Yorumun onaylandıktan sonra yayınlanacak" mesajını görür.
-- [ ] Tek seviye yanıt. Ekip yanıtları "Yazar" rozetiyle ve yazar profiline bağlı görünür; ekip yanıtları ön moderasyondan geçmez.
-- [ ] Spam koruması: Cloudflare Turnstile (görünmez mod), honeypot alanı, formun çok hızlı doldurulmasını yakalayan zaman kontrolü, IP başına hız sınırı (ör. dakikada 2, günde 20), Türkçe küfür/hakaret listesiyle işaretleme, tekrarlanan içerik tespiti. İşaretlenen yorumlar moderasyon kuyruğunda üstte görünür.
-- [ ] Yazı başına "yorumlara kapat" seçeneği; belirli bir süreden eski yazılarda otomatik kapatma (isteğe bağlı).
-- [ ] Yorum formunun altında kısa not: "Yorumlar herkese açıktır; kendinle ilgili özel bilgileri paylaşmamanı öneririz." ve yorum kurallarına bağlantı.
-- [ ] Yorumunun silinmesini isteyen biri için yol: iletişim sayfasından talep, ekip panelden siler.
+- [x] Form: takma ad (zorunlu, en fazla 40 karakter) ve yorum (en fazla 2000 karakter). E-posta istenmez.
+- [x] Gövde düz metin. Satır sonları korunur, bağlantılar otomatik bağlantıya çevrilir ve `rel="nofollow ugc noopener"` alır. HTML kabul edilmez.
+- [x] **Tüm yorumlar ön moderasyonlu:** ekip onaylamadan yayınlanmaz. Gönderen "Yorumun onaylandıktan sonra yayınlanacak" mesajını görür.
+- [x] Tek seviye yanıt. Ekip yanıtları "Yazar" rozetiyle ve yazar profiline bağlı görünür; ekip yanıtları ön moderasyondan geçmez.
+- [x] Spam koruması: Cloudflare Turnstile (görünmez mod), honeypot alanı, formun çok hızlı doldurulmasını yakalayan zaman kontrolü, IP başına hız sınırı (ör. dakikada 2, günde 20), Türkçe küfür/hakaret listesiyle işaretleme, tekrarlanan içerik tespiti. İşaretlenen yorumlar moderasyon kuyruğunda üstte görünür. Turnstile betiği yalnızca okur yorum yazmaya başlayınca yükleniyor; Cloudflare'e IP gönderilmiyor; Cloudflare yanıt vermezse yorum reddediliyor. Gerçek Turnstile anahtarlarıyla deneme staging'de (anahtar müşterinin Cloudflare hesabından, H10).
+- [x] Yazı başına "yorumlara kapat" seçeneği; belirli bir süreden eski yazılarda otomatik kapatma (isteğe bağlı): site ayarlarında "N günden eski yazılarda kapat".
+- [x] Yorum formunun altında kısa not: "Yorumlar herkese açıktır; kendinle ilgili özel bilgileri paylaşmamanı öneririz." ve yorum kurallarına bağlantı.
+- [x] Yorumunun silinmesini isteyen biri için yol: iletişim sayfasından talep, ekip panelden siler. Panelde yeni "Yorumlar" ekranı: onay bekleyen/yayında sekmeleri, onay, silme (yanıtlarıyla), ekip yanıtı, toplu işlem; panoda bekleyen ve şüpheli yorum sayısı.
 
 **Kabul kriterleri**
-- Aynı ziyaretçi kimliğiyle aynı yazıya eşzamanlı 20 beğeni isteği sonunda sayaç 1 (testle).
-- Yorumdaki `<img src=x onerror=alert(1)>` metin olarak görünüyor, çalışmıyor (testle).
-- Onaylanmamış yorum herkese açık sayfada, API'de ve sayaçta görünmüyor (testle).
-- Veritabanında okurlara ait e-posta ya da IP adresi yok (şema testiyle).
-- Bot koruması tokenı olmayan ya da honeypot alanı dolu gelen yorum reddediliyor (testle).
+- [x] Aynı ziyaretçi kimliğiyle aynı yazıya eşzamanlı 20 beğeni isteği sonunda sayaç 1 (testle: 20 eşzamanlı HTTP isteği).
+- [x] Yorumdaki `<img src=x onerror=alert(1)>` metin olarak görünüyor, çalışmıyor (testle; takma ad da kaçışlı).
+- [x] Onaylanmamış yorum herkese açık sayfada, API'de ve sayaçta görünmüyor (testle; ana sayfa ve kategori listeleri dahil).
+- [x] Veritabanında okurlara ait e-posta ya da IP adresi yok (şema testiyle).
+- [x] Bot koruması tokenı olmayan ya da honeypot alanı dolu gelen yorum reddediliyor (testle; ayrıca çok hızlı, çok eski ya da sahte form tokenı).
+- [x] Tarayıcı testi: okur beğeniyor ve yorum yazıyor, editör panelde yanıtlıyor, yorum "Yazar" rozetli yanıtla sitede görünüyor; axe yorum formunda da ihlal bulmuyor.
+- [ ] GitHub Actions'ta tüm işler yeşil.
 
 ---
 

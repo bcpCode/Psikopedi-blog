@@ -17,12 +17,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import repository
+from .botcheck import TURNSTILE_ORIGIN, make_bot_check
 from .config import Settings, get_settings
 from .database import ensure_schema_is_current, make_engine, make_session_factory, session_dependency
-from .headers import OriginCheckMiddleware, SecurityHeadersMiddleware, SiteGZipMiddleware
+from .headers import OriginCheckMiddleware, SecurityHeadersMiddleware, SiteGZipMiddleware, site_csp
 from .mail import Mailer
 from .ratelimit import RateLimiter
-from .routers import admin, articles, auth, media, panel, site, taxonomy, team
+from .routers import admin, articles, auth, interaction, media, moderation, panel, site, taxonomy, team
 from .storage import LocalStorage
 from .templating import IMMUTABLE, STATIC_DIR, Assets, CachedStaticFiles, make_templates
 
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.get_db = session_dependency(session_factory)
     app.state.limiter = RateLimiter(redis_client, settings.secret_key)
+    app.state.bot_check = make_bot_check(settings)
     app.state.mailer = Mailer(settings)
     app.state.storage = LocalStorage(settings.media_root)
     app.state.assets = assets = Assets(STATIC_DIR, reload=not settings.is_deployed)
@@ -122,7 +124,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db.close()
 
     app.add_middleware(OriginCheckMiddleware, allowed_origin=settings.public_origin)
-    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.enable_hsts)
+    turnstile = TURNSTILE_ORIGIN if settings.bot_check == "turnstile" else None
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.enable_hsts, site_policy=site_csp(turnstile))
     app.add_middleware(SiteGZipMiddleware, minimum_size=1000)
 
     @app.get("/api/health", tags=["health"])
@@ -135,6 +138,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin.router)
     app.include_router(taxonomy.router)
     app.include_router(media.router)
+    app.include_router(interaction.router)
+    app.include_router(moderation.router)
     app.include_router(panel.router)
 
     @app.get("/static/site.{digest}.css", include_in_schema=False)

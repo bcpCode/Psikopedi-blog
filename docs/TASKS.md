@@ -57,6 +57,10 @@ PLAN.md §7 questions 1–9 are unanswered (domain, hosting budget, team size, m
 
 H7 (anonymous likes, pre-moderated comments, moderation screen in the panel), H8 (SEO: meta, JSON-LD, sitemap, RSS, robots.txt, OG images for posts without a cover), H9 (ASVS L2 review, strict CSP with nonces, ZAP, privacy page), H10 (hosting, Caddy, staging, backups off-site, monitoring, S3 if chosen), H11 (Turkish user guide, training, handover). Acceptance criteria: PLAN.md.
 
-## Next goal: H7 (likes and comments)
+## T6 — H7 likes and comments — done locally 2026-11-28 (branch `h7/interaction`)
 
-Start from PLAN.md H7. The post page has room for the like button and comments (`post.html`, after the share block); the panel dashboard and a moderation screen need the comment queue. Keep the site usable without JavaScript: reading works, posting a like or comment needs the bot check.
+Open: push and see CI; real Turnstile keys on staging (K18); the client should write `/gizlilik` and `/yorum-kurallari` (mention localStorage for likes and Cloudflare Turnstile for comments) and an `/iletisim` page for removal requests.
+
+## Next goal: H8 (SEO)
+
+Start from PLAN.md H8: meta and Open Graph per page, JSON-LD (`BlogPosting`, `BreadcrumbList`), `sitemap.xml` and RSS through `repository.is_public()`, `robots.txt`, OG images for posts without a cover, view counts for "En çok okunanlar". Pages are in `routers/site.py` and `templates/`.

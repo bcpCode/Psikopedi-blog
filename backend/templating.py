@@ -20,6 +20,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from starlette.types import Scope
 
+from .comments import render as comment_html
 from .config import BASE_DIR
 from .media import ref as media_ref
 
@@ -143,5 +144,5 @@ def make_templates(assets: Assets, base_url: str) -> Jinja2Templates:
         current_year=current_year,
         base_url=base_url,
     )
-    env.filters.update(date_tr=date_tr, iso_date=iso_date)
+    env.filters.update(date_tr=date_tr, iso_date=iso_date, comment_html=comment_html)
     return templates

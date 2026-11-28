@@ -92,6 +92,13 @@ def test_every_api_route_is_covered_by_an_access_test(client):
         "/api/v1/team/users/{user_id}",
         "/api/v1/team/users/{user_id}/invite",
         "/api/v1/team/users/{user_id}/reset-2fa",
+        # Comment moderation: tests/test_interaction.py::test_authors_cannot_moderate
+        "/api/v1/admin/comments",
+        "/api/v1/admin/comments/stats",
+        "/api/v1/admin/comments/bulk",
+        "/api/v1/admin/comments/{comment_id}",
+        "/api/v1/admin/comments/{comment_id}/approve",
+        "/api/v1/admin/comments/{comment_id}/reply",
     }
     public_auth = {
         "/api/v1/auth/login",

@@ -12,6 +12,8 @@ Browser ──► FastAPI app (uvicorn, backend.main:create_app --factory)
             ├── /api/v1/admin/...   posts, featured, stats              routers/admin.py
             │                       categories, tags, pages, settings   routers/taxonomy.py
             │                       media library                       routers/media.py
+            │                       comment moderation                  routers/moderation.py
+            ├── /api/posts/{id}/... readers' likes and comments          routers/interaction.py
             ├── /api/v1/auth/avatar avatar upload                       routers/media.py
             ├── /media/<id>/<file>  processed images from MEDIA_ROOT    routers/media.py
             ├── /panel/...          built admin SPA (panel/dist)         routers/panel.py
@@ -69,6 +71,9 @@ Server-rendered with Jinja2; every page is complete HTML and works without JavaS
 | `publishing.py` | Workflow state machine; scheduled publishing with an advisory lock | `TRANSITIONS`, `apply`, `publish_due`, `can_edit_content` |
 | `posts.py` | Saving posts: render, revisions (10-minute merge window per editor), slugs + redirects, tags, sources, cover | `create`, `update`, `change_slug`, `restore_revision`, `PostError` |
 | `repository.py` | Queries. **`is_public()` is the single rule for reader visibility** | `is_public`, `published`, `list_public`, `featured`, `public_post`, `related`, `search_snippets`, `adjacent`, `archive`, `random_slug`, `public_author`, `editable_post`, `unique_slug` |
+| `likes.py` | One like per browser and post; counter moved only when a row was really added/removed (safe under concurrency); spike detection | `set_like`, `spikes`, `SPIKE_PER_HOUR` |
+| `comments.py` | Normalizing, flags (words, duplicate, links), submit, approve, remove, team reply, recount, public threads, rendering (escape + links + `<br>`) | `submit`, `approve`, `remove`, `reply`, `public_threads`, `render`, `comments_open` |
+| `botcheck.py` | Turnstile verification (fail closed, no IP sent) or nothing locally; `app.state.bot_check` | `make_bot_check`, `Turnstile`, `NoBotCheck` |
 | `templating.py` | Jinja environment, hashed static URLs, CSS bundle, template helpers | `make_templates`, `Assets`, `CachedStaticFiles`, `illustration`, `date_tr`, `minify_css` |
 | `checklist.py` | Publishing checklist; errors block publish/schedule in `routers/admin.py` | `run`, `blocking` |
 | `images.py` | Upload validation (magic bytes, single decoder, pixel limits) and re-encoding to variants | `process_image`, `process_avatar`, `social_crop`, `ImageRejected` |
@@ -93,14 +98,19 @@ Migrations: `backend/migrations/versions/` 0001 (articles + extensions), 0002 (t
 - `post_revisions`, `slug_redirects`, `post_sources`, `pages`, `site_settings`.
 - `media` — UUID id, `kind` (`image`/`avatar`), `sha256` (unique per kind), dimensions, alt/caption/credit, focal point, `variants` JSONB (keys of stored files).
 
-Not yet in the schema (planned): `likes`, `comments` (H7), view counts (H8).
+- `post_likes` — (`post_id`, `visitor`) primary key; `visitor` = HMAC of the browser's SHA-256 (no cookie, no IP).
+- `comments` — `post_id`, `parent_id` (one level), `author_name` (nickname), `body` (plain text), `body_hash`, `status` (`pending`/`approved`; rejected ones are deleted), `flags` JSONB, `is_team` + `user_id` for team replies, `approved_at/by`. No e-mail, no IP.
+- `posts.like_count`, `posts.comment_count` (approved only), kept in step in the same transaction.
+
+Not yet in the schema (planned): view counts (H8).
 
 ## Security model (summary)
 
 - Two DB roles from `deploy/postgres/init-db.sh`; the web process never gets `MIGRATION_DATABASE_URL`.
 - Sessions: `__Host-psikopedi_session` cookie (HttpOnly, Secure, SameSite=Lax); `psikopedi_session` when `SESSION_COOKIE_SECURE=false` (local http only). Login revokes any planted session. 2FA required for every account; a session without 2FA can only set it up (`mfa_setup_required`).
 - CSRF: `X-CSRF-Token` = HMAC of the session token, required on unsafe methods with a session. Plus Origin check for all unsafe `/api/` requests (blocks login CSRF).
-- Rate limits in Redis; Redis down → 503 (fail closed).
+- Rate limits in Redis; Redis down → 503 (fail closed). Readers: likes 30/min and 300/h per IP, comments 2/min and 20/day per IP.
+- Reader writes (`/api/posts/{id}/like`, `/comments`) have no session: they rely on the Origin check, rate limits, and for comments a honeypot field, a signed form timestamp (≥ 3 s, ≤ 2 days) and the bot check. Comments are always pre-moderated.
 - Headers: CSP (site: `script-src 'self'`, `img-src 'self' data:`, `font-src 'self'`, `frame-src 'self' https://www.youtube-nocookie.com`; inline styles still allowed for category colors until H9 nonces); public pages `frame-ancestors 'self'` + `X-Frame-Options: SAMEORIGIN` (needed by the panel preview iframe); `/panel`, `/api/`, docs: `'none'` + `DENY`. `/media` responses: `default-src 'none'; sandbox`, immutable cache.
 - Content: server-side rendering of editor JSON + nh3; images only from this site.
 

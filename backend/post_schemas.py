@@ -181,6 +181,8 @@ class PostSummary(BaseModel):
     updated_at: dt.datetime
     tags: list[TagOut]
     is_featured: bool
+    like_count: int
+    comment_count: int  # approved comments only
 
     @classmethod
     def of(cls, post: Post, **extra) -> "PostSummary":
@@ -203,6 +205,8 @@ class PostSummary(BaseModel):
             updated_at=post.content_updated_at or published,
             tags=[TagOut.model_validate(t) for t in post.tags],
             is_featured=post.is_featured,
+            like_count=post.like_count,
+            comment_count=post.comment_count,
             **extra,
         )
 
