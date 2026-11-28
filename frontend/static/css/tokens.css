@@ -1,13 +1,18 @@
 /* Psikopedi design tokens: colors, type, spacing, lines and shadows.
    The comic identity (ink outlines, hard offset shadows, pastel category colors)
-   stays; lines and shadows are lighter than before so content leads. */
+   stays; lines and shadows are lighter than before so content leads.
+
+   Fonts use font-display: optional. Both are preloaded, so they are normally
+   ready for the first paint; when one arrives late it is not swapped in (that
+   swap moved the text, CLS 0.17 in CI on Linux) and is used from the cache on
+   the next page. */
 
 @font-face {
   font-family: "Inter";
   src: url("/static/fonts/inter-var.woff2") format("woff2");
   font-weight: 400 700;
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
 }
 
 @font-face {
@@ -15,7 +20,7 @@
   src: url("/static/fonts/rubik-var.woff2") format("woff2");
   font-weight: 500 800;
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
 }
 
 :root {

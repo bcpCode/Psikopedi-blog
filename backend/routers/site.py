@@ -33,6 +33,12 @@ from .taxonomy import current_settings
 
 router = APIRouter(include_in_schema=False)
 
+
+def page(path: str):
+    """A site route that also answers HEAD (link checkers, uptime monitors and crawlers send it)."""
+    return router.api_route(path, methods=["GET", "HEAD"])
+
+
 PER_PAGE = 12
 HOME_LATEST = 9
 MAX_PAGE = 1000
@@ -142,7 +148,7 @@ def _post_context(post: Post, settings: Settings) -> dict[str, Any]:
 # --- Pages -----------------------------------------------------------------
 
 
-@router.get("/")
+@page("/")
 def home(request: Request, page: int = _page_param(), db: Session = Depends(get_db)):
     with db.begin():
         context = site_context(db)
@@ -164,7 +170,7 @@ def home(request: Request, page: int = _page_param(), db: Session = Depends(get_
         return render(request, "latest.html", latest=latest, pager=pager, **context)
 
 
-@router.get("/yazi/{slug}")
+@page("/yazi/{slug}")
 def post_page(
     request: Request,
     slug: str = Path(max_length=repository.SLUG_MAX, pattern=NO_NUL),
@@ -192,7 +198,7 @@ def post_page(
         )
 
 
-@router.get("/onizleme/{token}")
+@page("/onizleme/{token}")
 def preview_page(
     request: Request,
     token: str = Path(max_length=120, pattern=r"^[0-9]+\.[0-9]+\.[A-Za-z0-9_=-]+$"),
@@ -220,7 +226,7 @@ def preview_page(
     return response
 
 
-@router.get("/kategori/{slug}")
+@page("/kategori/{slug}")
 def category_page(request: Request, slug: str = _slug_path(), page: int = _page_param(), db: Session = Depends(get_db)):
     with db.begin():
         category = db.scalar(select(Category).where(Category.slug == slug))
@@ -230,7 +236,7 @@ def category_page(request: Request, slug: str = _slug_path(), page: int = _page_
         return render(request, "category.html", category=category, posts=posts, pager=pager, **site_context(db))
 
 
-@router.get("/etiket/{slug}")
+@page("/etiket/{slug}")
 def tag_page(request: Request, slug: str = _slug_path(), page: int = _page_param(), db: Session = Depends(get_db)):
     with db.begin():
         tag = db.scalar(select(Tag).where(Tag.slug == slug))
@@ -242,7 +248,7 @@ def tag_page(request: Request, slug: str = _slug_path(), page: int = _page_param
         return render(request, "tag.html", tag=tag, posts=posts, pager=pager, **site_context(db))
 
 
-@router.get("/yazar/{username}")
+@page("/yazar/{username}")
 def author_page(
     request: Request,
     username: str = Path(max_length=60, pattern=r"^[A-Za-z0-9._-]+$"),
@@ -265,7 +271,7 @@ def author_page(
         )
 
 
-@router.get("/ara")
+@page("/ara")
 def search_page(
     request: Request,
     q: str = Query(default="", max_length=100, pattern=NO_NUL),
@@ -293,7 +299,7 @@ def search_page(
         )
 
 
-@router.get("/arsiv")
+@page("/arsiv")
 def archive_page(request: Request, db: Session = Depends(get_db)):
     with db.begin():
         years: list[dict[str, Any]] = []
@@ -308,7 +314,7 @@ def archive_page(request: Request, db: Session = Depends(get_db)):
         return render(request, "archive.html", years=years, **site_context(db))
 
 
-@router.get("/rastgele")
+@page("/rastgele")
 def random_post(db: Session = Depends(get_db)):
     with db.begin():
         slug = repository.random_slug(db)
@@ -320,7 +326,7 @@ def random_post(db: Session = Depends(get_db)):
 # --- Old addresses ---------------------------------------------------------
 
 
-@router.get("/article.html")
+@page("/article.html")
 def old_article_page(
     id: str | None = Query(default=None, max_length=repository.SLUG_MAX, pattern=NO_NUL),
     slug: str | None = Query(default=None, max_length=repository.SLUG_MAX, pattern=NO_NUL),
@@ -340,7 +346,7 @@ def old_article_page(
     return RedirectResponse(f"/yazi/{post.slug if post else moved_to}", status_code=301)
 
 
-@router.get("/index.html")
+@page("/index.html")
 def old_home():
     return RedirectResponse("/", status_code=301)
 
@@ -348,7 +354,7 @@ def old_home():
 # --- Static pages (last: a catch-all for one path segment) -----------------
 
 
-@router.get("/{slug}")
+@page("/{slug}")
 def static_page(request: Request, slug: str = _slug_path(), db: Session = Depends(get_db)):
     with db.begin():
         page = db.scalar(select(Page).where(Page.slug == slug))

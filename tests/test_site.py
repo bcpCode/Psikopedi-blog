@@ -193,6 +193,14 @@ def test_archive_groups_by_month(client):
     assert "2026" in page and "Mart" in page and f'href="/yazi/{SAMPLE["slug"]}"' in page
 
 
+def test_pages_answer_head_requests(client):
+    for url in ("/", f"/yazi/{SAMPLE['slug']}", "/arsiv", "/kategori/uyku-ve-beden"):
+        res = client.head(url)
+        assert res.status_code == 200 and res.headers["content-type"].startswith("text/html"), url
+    assert client.head(f"/article.html?id={SAMPLE['slug']}", follow_redirects=False).status_code == 301
+    assert client.head("/yok-boyle").status_code == 404
+
+
 def test_random_post(client):
     res = client.get("/rastgele", follow_redirects=False)
     assert res.status_code == 302 and res.headers["location"].startswith("/yazi/")

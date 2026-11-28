@@ -196,6 +196,7 @@ jobs:
         with:
           name: lighthouse
           path: .lighthouseci
+          include-hidden-files: true # upload-artifact v4 skips dot-directories otherwise
 
   docker:
     runs-on: ubuntu-latest
