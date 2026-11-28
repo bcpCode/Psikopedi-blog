@@ -1,6 +1,6 @@
 # Stage 1: build the admin panel (a static single-page app). Only its output,
 # panel/dist, goes into the final image; Node does not.
-FROM node:22-slim AS panel
+FROM node:26-slim AS panel
 WORKDIR /panel
 COPY panel/package.json panel/package-lock.json ./
 RUN npm ci --no-audit --no-fund
