@@ -16,7 +16,7 @@ from sqlalchemy import func, select, update
 
 from .config import get_settings
 from .database import ensure_schema_is_current, make_engine, make_session_factory
-from .models import Article, User, UserSession
+from .models import Post, User, UserSession
 from .passwords import PasswordPolicyError, check_policy, hash_password
 from .permissions import Role, UserStatus
 from .seed import SAMPLE_ARTICLES, seed_if_empty
@@ -43,7 +43,7 @@ def cmd_seed(args: argparse.Namespace) -> int:
         print("seed: refusing to add sample articles in production", file=sys.stderr)
         return 1
     with db:
-        if not args.if_empty and db.scalar(select(func.count()).select_from(Article)):
+        if not args.if_empty and db.scalar(select(func.count()).select_from(Post)):
             print("seed: the database already has articles; pass --if-empty to skip quietly", file=sys.stderr)
             return 1
         added = seed_if_empty(db)
@@ -56,6 +56,30 @@ def cmd_import_sqlite(args: argparse.Namespace) -> int:
     with db:
         result = import_sqlite(db, args.path)
     print(f"import-sqlite: imported {result.imported}, skipped {result.skipped} (slug already present)")
+    return 0
+
+
+def cmd_rerender(args: argparse.Namespace) -> int:
+    """Render every post and page again from its stored source, e.g. after a sanitizer change."""
+    from .content import render_document, render_html
+    from .models import Page
+
+    _, db = _session()
+    with db:
+        count = 0
+        for item in [*db.scalars(select(Post)), *db.scalars(select(Page))]:
+            source = item.content_json
+            rendered = render_document(source) if source is not None else render_html(item.content_html)
+            item.content_html = rendered.html
+            if isinstance(item, Post):
+                item.content_text, item.toc, item.reading_minutes = (
+                    rendered.text,
+                    rendered.toc,
+                    rendered.reading_minutes,
+                )
+            count += 1
+        db.commit()
+    print(f"rerender: rendered {count} posts and pages")
     return 0
 
 
@@ -139,6 +163,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     seed = sub.add_parser("seed", help=f"add the {len(SAMPLE_ARTICLES)} sample articles (not in production)")
     seed.add_argument("--if-empty", action="store_true", help="do nothing if any article exists")
     seed.set_defaults(func=cmd_seed)
+
+    rer = sub.add_parser("rerender", help="render all posts and pages again (refreshes search text too)")
+    rer.set_defaults(func=cmd_rerender)
 
     imp = sub.add_parser("import-sqlite", help="copy articles from the old SQLite database")
     imp.add_argument("path", help="path to the old psikopedi.db file")

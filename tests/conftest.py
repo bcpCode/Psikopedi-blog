@@ -24,6 +24,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from backend.categories import insert_default_categories
 from backend.config import Settings, normalize_database_url
 from backend.crypto import SecretBox
 from backend.database import Base, alembic_config
@@ -93,6 +94,7 @@ def clean_db(owner_engine):
     tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
     with owner_engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+        insert_default_categories(conn)  # reference data the migration adds
     redis.Redis.from_url(REDIS_URL).flushdb()
     return owner_engine
 

@@ -77,5 +77,23 @@ services:
       redis:
         condition: service_healthy
 
+  # Publishes scheduled posts when their time comes.
+  worker:
+    build: .
+    command: ["python", "-m", "backend.worker"]
+    restart: unless-stopped
+    healthcheck:
+      # Healthy while the heartbeat file is fresher than three rounds (worker.py).
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/tmp/psikopedi-worker-heartbeat') > 90)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
+    environment:
+      <<: *app-env
+      MIGRATION_DATABASE_URL: ""
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:

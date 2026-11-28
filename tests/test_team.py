@@ -66,8 +66,23 @@ def test_team_endpoints_are_admin_only(client, make_member, role, method, path):
 def test_every_api_route_is_covered_by_an_access_test(client):
     """New routes under /api/v1 must be added to an authorization test."""
     known = {path for _, path in PROTECTED} | {
-        "/api/v1/admin/articles",
-        "/api/v1/admin/articles/{item_id}",
+        "/api/v1/admin/posts",
+        "/api/v1/admin/posts/{post_id}",
+        "/api/v1/admin/posts/{post_id}/transition",
+        "/api/v1/admin/posts/{post_id}/undelete",
+        "/api/v1/admin/posts/{post_id}/revisions",
+        "/api/v1/admin/posts/{post_id}/revisions/{revision_id}",
+        "/api/v1/admin/posts/{post_id}/revisions/{revision_id}/restore",
+        "/api/v1/admin/featured",
+        "/api/v1/admin/stats",
+        "/api/v1/admin/categories",
+        "/api/v1/admin/categories/{category_id}",
+        "/api/v1/admin/tags",
+        "/api/v1/admin/tags/{tag_id}",
+        "/api/v1/admin/pages",
+        "/api/v1/admin/pages/{slug}",
+        "/api/v1/admin/settings",
+        "/api/v1/admin/settings/{key}",
         "/api/v1/team/users/{user_id}",
         "/api/v1/team/users/{user_id}/invite",
         "/api/v1/team/users/{user_id}/reset-2fa",
@@ -185,11 +200,13 @@ def test_role_change_takes_effect_immediately(client, admin, editor, make_client
     theirs = make_client()
     sign_in(theirs, editor)
     sign_in(client, admin)
-    article = theirs.post("/api/v1/admin/articles", json={"title": "Editörün yazısı"}).json()
+    post = theirs.post("/api/v1/admin/posts", json={"title": "Editörün yazısı", "category": "iliskiler"}).json()
     assert client.patch(f"{TEAM}/users/{editor.id}", json={"role": "author"}).json()["role"] == "author"
-    # Now an author: their own article is still theirs, the samples are not.
-    assert theirs.patch(f"/api/v1/admin/articles/{article['id']}", json={"summary": "x"}).status_code == 200
-    assert theirs.patch("/api/v1/admin/articles/1", json={"summary": "x"}).status_code == 404
+    # Now an author: their own draft is still theirs, the published samples are not.
+    res = theirs.patch(f"/api/v1/admin/posts/{post['id']}", json={"version": post["version"], "excerpt": "x"})
+    assert res.status_code == 200
+    assert theirs.patch("/api/v1/admin/posts/1", json={"version": 1, "excerpt": "x"}).status_code == 404
+    assert theirs.post(f"/api/v1/admin/posts/{post['id']}/transition", json={"action": "publish"}).status_code == 403
 
 
 def test_admins_cannot_lock_themselves_out(client, admin):
@@ -239,31 +256,41 @@ def test_audit_log_lists_newest_first(client, admin, editor):
 # --- Article ownership -----------------------------------------------------
 
 
-def test_authors_edit_only_their_own_articles(client, make_member, make_client):
+def test_authors_edit_only_their_own_posts(client, make_member, make_client):
     author, other_author = make_member(Role.AUTHOR), make_member(Role.AUTHOR)
     sign_in(client, author)
-    mine = client.post("/api/v1/admin/articles", json={"title": "Benim yazım"}).json()
-    assert mine["author"] == "Author 1"
+    mine = client.post("/api/v1/admin/posts", json={"title": "Benim yazım", "category": "iliskiler"}).json()
+    assert mine["author"]["name"] == "Author 1"
 
     other = make_client()
     sign_in(other, other_author)
-    # Someone else's article looks the same as one that does not exist.
-    assert other.patch(f"/api/v1/admin/articles/{mine['id']}", json={"title": "Ele geçirildi"}).status_code == 404
-    assert other.delete(f"/api/v1/admin/articles/{mine['id']}").status_code == 404
-    assert other.patch("/api/v1/admin/articles/1", json={"title": "Örnek yazı"}).status_code == 404
+    # Someone else's post looks the same as one that does not exist.
+    for res in (
+        other.get(f"/api/v1/admin/posts/{mine['id']}"),
+        other.patch(f"/api/v1/admin/posts/{mine['id']}", json={"version": 1, "title": "Ele geçirildi"}),
+        other.delete(f"/api/v1/admin/posts/{mine['id']}"),
+        other.post(f"/api/v1/admin/posts/{mine['id']}/transition", json={"action": "submit"}),
+        other.get(f"/api/v1/admin/posts/{mine['id']}/revisions"),
+        other.patch("/api/v1/admin/posts/1", json={"version": 1, "title": "Örnek yazı"}),
+    ):
+        assert res.status_code == 404
 
-    assert client.patch(f"/api/v1/admin/articles/{mine['id']}", json={"summary": "Özet"}).status_code == 200
-    assert client.delete(f"/api/v1/admin/articles/{mine['id']}").status_code == 204
+    assert client.patch(f"/api/v1/admin/posts/{mine['id']}", json={"version": 1, "excerpt": "Özet"}).status_code == 200
+    assert client.delete(f"/api/v1/admin/posts/{mine['id']}").status_code == 204
 
 
-def test_editors_edit_any_article(client, make_member, make_client):
-    author = make_member(Role.AUTHOR)
+def test_editors_edit_any_post(client, make_member, make_client):
     theirs = make_client()
-    sign_in(theirs, author)
-    article = theirs.post("/api/v1/admin/articles", json={"title": "Yazarın yazısı"}).json()
+    sign_in(theirs, make_member(Role.AUTHOR))
+    post = theirs.post("/api/v1/admin/posts", json={"title": "Yazarın yazısı", "category": "iliskiler"}).json()
     sign_in(client, make_member(Role.EDITOR))
-    assert client.patch(f"/api/v1/admin/articles/{article['id']}", json={"summary": "Düzeltildi"}).status_code == 200
-    assert client.patch("/api/v1/admin/articles/1", json={"summary": "Düzeltildi"}).status_code == 200
+    assert (
+        client.patch(f"/api/v1/admin/posts/{post['id']}", json={"version": 1, "excerpt": "Düzeltildi"}).status_code
+        == 200
+    )
+    sample = client.get("/api/v1/admin/posts/1").json()
+    res = client.patch("/api/v1/admin/posts/1", json={"version": sample["version"], "excerpt": "Düzeltildi"})
+    assert res.status_code == 200
 
 
 # --- Database guarantees ---------------------------------------------------

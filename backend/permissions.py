@@ -26,11 +26,12 @@ class Perm(StrEnum):
     MANAGE_TEAM = "team:manage"
     MANAGE_SETTINGS = "settings:manage"
     READ_AUDIT_LOG = "audit:read"
+    PURGE_POSTS = "articles:purge"  # delete from the trash for good
 
 
 _AUTHOR = frozenset({Perm.WRITE_OWN_ARTICLES})
 _EDITOR = _AUTHOR | {Perm.WRITE_ANY_ARTICLE, Perm.MODERATE_COMMENTS, Perm.MANAGE_TAXONOMY}
-_ADMIN = _EDITOR | {Perm.MANAGE_TEAM, Perm.MANAGE_SETTINGS, Perm.READ_AUDIT_LOG}
+_ADMIN = _EDITOR | {Perm.MANAGE_TEAM, Perm.MANAGE_SETTINGS, Perm.READ_AUDIT_LOG, Perm.PURGE_POSTS}
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
     Role.AUTHOR: _AUTHOR,

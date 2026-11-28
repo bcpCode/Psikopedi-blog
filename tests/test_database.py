@@ -14,7 +14,7 @@ from backend import cli
 from backend.config import Settings, get_settings
 from backend.database import SchemaOutOfDate, alembic_config
 from backend.main import create_app
-from backend.models import Article
+from backend.models import Category, Post, PostStatus
 from backend.seed import SAMPLE_ARTICLES, seed_if_empty
 from backend.sqlite_import import import_sqlite
 
@@ -55,9 +55,10 @@ def app_conn(clean_db):
     "statement",
     [
         "CREATE TABLE intruder (id int)",
-        "DROP TABLE articles",
-        "ALTER TABLE articles ADD COLUMN x int",
-        "TRUNCATE articles",
+        "DROP TABLE posts",
+        "ALTER TABLE posts ADD COLUMN x int",
+        "TRUNCATE posts",
+        "CREATE OR REPLACE FUNCTION immutable_unaccent(text) RETURNS text LANGUAGE sql AS $$ SELECT $1 $$",
         "UPDATE alembic_version SET version_num = 'x'",
     ],
 )
@@ -70,11 +71,11 @@ def test_app_role_cannot_change_the_schema(app_conn, statement):
 def test_app_role_can_read_and_write_rows(app_conn):
     app_conn.execute(
         text(
-            "INSERT INTO articles (slug, title, author, date, summary, content, image_url, category, "
-            "created_at, updated_at) VALUES ('t', 'T', 'A', CURRENT_DATE, '', '', '', 'iliskiler', now(), now())"
+            "INSERT INTO posts (slug, title, category_id, created_at, updated_at) "
+            "VALUES ('t', 'T', (SELECT min(id) FROM categories), now(), now())"
         )
     )
-    assert app_conn.scalar(text("SELECT count(*) FROM articles")) == 1
+    assert app_conn.scalar(text("SELECT count(*) FROM posts")) == 1
     app_conn.rollback()
 
 
@@ -147,7 +148,7 @@ def cli_env(monkeypatch, clean_db):
 
 def _count(engine) -> int:
     with Session(engine) as db:
-        return db.scalar(select(func.count()).select_from(Article)) or 0
+        return db.scalar(select(func.count()).select_from(Post)) or 0
 
 
 def test_seed_command(cli_env, clean_db, capsys):
@@ -200,16 +201,17 @@ def test_import_keeps_ids_and_skips_existing_slugs(tmp_path, clean_db):
     assert (result.imported, result.skipped) == (2, 1)
 
     with Session(clean_db) as db:
-        moved = db.scalar(select(Article).where(Article.slug == "eski-yazi"))
-        kept = db.get(Article, 42)
+        moved = db.scalar(select(Post).where(Post.slug == "eski-yazi"))
+        kept = db.get(Post, 42)
         assert moved is not None and moved.id not in range(1, 9)  # id 3 was taken by a sample
-        assert kept is not None and kept.slug == "kirk-iki" and kept.category == "kisisel-gelisim"
+        assert kept is not None and kept.slug == "kirk-iki" and kept.category.slug == "kisisel-gelisim"
+        assert kept.status == PostStatus.PUBLISHED and kept.content_html == "<p>İçerik</p>"
         assert kept.created_at.tzinfo is not None
 
         # The identity sequence moved past the imported ids.
-        db.add(Article(slug="yeni", title="Yeni"))
+        db.add(Post(slug="yeni", title="Yeni", category=db.scalar(select(Category).limit(1))))
         db.commit()
-        assert db.scalar(select(Article.id).where(Article.slug == "yeni")) > 42
+        assert db.scalar(select(Post.id).where(Post.slug == "yeni")) > 42
 
     # Running it again changes nothing.
     with Session(clean_db) as db:

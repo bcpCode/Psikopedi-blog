@@ -103,7 +103,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Start the compose stack from scratch
-        run: docker compose up --build --wait --wait-timeout 180 web
+        run: docker compose up --build --wait --wait-timeout 180 web worker
       - name: Smoke test
         run: |
           curl -fs localhost:8000/api/health

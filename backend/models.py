@@ -1,27 +1,31 @@
 """ORM models. Every change here needs an Alembic migration (`alembic check` enforces it)."""
 
 import datetime as dt
+from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
-    Date,
+    Column,
+    Computed,
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     String,
+    Table,
     Text,
     false,
     func,
     text,
+    true,
 )
-from sqlalchemy.dialects.postgresql import CITEXT, JSONB
+from sqlalchemy.dialects.postgresql import CITEXT, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .categories import DEFAULT_CATEGORY
 from .database import Base
 from .permissions import Role, UserStatus
 
@@ -130,19 +134,193 @@ class AuditLog(Base):
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
 
 
-class Article(Base):
-    __tablename__ = "articles"
+class PostStatus(StrEnum):
+    DRAFT = "draft"
+    IN_REVIEW = "in_review"
+    SCHEDULED = "scheduled"
+    PUBLISHED = "published"
+    ARCHIVED = "archived"
+
+
+# Illustrations drawn for the site (frontend/illustrations.js). A category picks one.
+ILLUSTRATIONS = ("kaygi-ve-stres", "kisisel-gelisim", "iliskiler", "uyku-ve-beden", "farkindalik")
+
+
+class Category(Base):
+    __tablename__ = "categories"
+    __table_args__ = (
+        CheckConstraint("color ~ '^#[0-9a-f]{6}$'", name="color"),
+        CheckConstraint(_in("illustration", ILLUSTRATIONS), name="illustration"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
-    slug: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    slug: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
+    description: Mapped[str] = mapped_column(String(300), server_default="")
+    color: Mapped[str] = mapped_column(String(7))
+    illustration: Mapped[str] = mapped_column(String(40))
+    sort_order: Mapped[int] = mapped_column(Integer, server_default="0")
+    meta_title: Mapped[str] = mapped_column(String(70), server_default="")
+    meta_description: Mapped[str] = mapped_column(String(160), server_default="")
+
+
+class Tag(Base):
+    __tablename__ = "tags"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    slug: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(CITEXT, unique=True)
+
+
+post_tags = Table(
+    "post_tags",
+    Base.metadata,
+    Column("post_id", ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id", ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+# Weighted Turkish full-text vector: title (A) > excerpt (B) > body (C).
+# immutable_unaccent is defined in migration 0003: unaccent itself is not
+# IMMUTABLE, which generated columns require.
+SEARCH_VECTOR = (
+    "setweight(to_tsvector('turkish'::regconfig, immutable_unaccent(title)), 'A') || "
+    "setweight(to_tsvector('turkish'::regconfig, immutable_unaccent(excerpt)), 'B') || "
+    "setweight(to_tsvector('turkish'::regconfig, immutable_unaccent(content_text)), 'C')"
+)
+
+
+class Post(Base):
+    __tablename__ = "posts"
+    __table_args__ = (
+        CheckConstraint(_in("status", PostStatus), name="status"),
+        CheckConstraint("status <> 'scheduled' OR scheduled_at IS NOT NULL", name="scheduled_has_time"),
+        CheckConstraint("status <> 'published' OR published_at IS NOT NULL", name="published_has_time"),
+        CheckConstraint("featured_rank IS NULL OR is_featured", name="rank_only_when_featured"),
+        Index("ix_posts_search_vector", "search_vector", postgresql_using="gin"),
+        # The public listing: published, not deleted, newest first.
+        Index(
+            "ix_posts_public",
+            text("published_at DESC"),
+            postgresql_where=text("status = 'published' AND deleted_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    slug: Mapped[str] = mapped_column(String(200), unique=True)
     title: Mapped[str] = mapped_column(String(200))
-    author: Mapped[str] = mapped_column(String(100), default="Psikopedi")
-    # The team member who owns the article; authors may only edit their own.
+    excerpt: Mapped[str] = mapped_column(String(500), server_default="")
+    # The editor's document; NULL for content that arrived as HTML.
+    content_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    content_html: Mapped[str] = mapped_column(Text, server_default="")  # sanitized
+    content_text: Mapped[str] = mapped_column(Text, server_default="")  # for search and reading time
+    toc: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    reading_minutes: Mapped[int] = mapped_column(Integer, server_default="1")
+    status: Mapped[str] = mapped_column(String(16), server_default="draft", index=True)
+    # The team member who owns the post; authors may only edit their own.
     author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
-    date: Mapped[dt.date] = mapped_column(Date, default=dt.date.today, index=True)
-    summary: Mapped[str] = mapped_column(String(500), default="")
-    content: Mapped[str] = mapped_column(Text, default="")
-    image_url: Mapped[str] = mapped_column(String(500), default="")
-    category: Mapped[str] = mapped_column(String(50), default=DEFAULT_CATEGORY, index=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True)
+    # Until media uploads arrive (H4): an https URL or a site path; empty means the category's illustration.
+    cover_image_url: Mapped[str] = mapped_column(String(500), server_default="")
+    cover_alt: Mapped[str] = mapped_column(String(300), server_default="")
+    is_featured: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    featured_rank: Mapped[int | None] = mapped_column(Integer)
+    allow_comments: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    meta_title: Mapped[str] = mapped_column(String(70), server_default="")
+    meta_description: Mapped[str] = mapped_column(String(160), server_default="")
+    canonical_url: Mapped[str] = mapped_column(String(500), server_default="")
+    noindex: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    published_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    scheduled_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Last change to what readers see; "minor" edits (typos) leave it alone.
+    content_updated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    deleted_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Optimistic locking: an edit based on an older version is refused (409).
+    version: Mapped[int] = mapped_column(Integer, server_default="1")
+    search_vector: Mapped[Any] = mapped_column(TSVECTOR, Computed(SEARCH_VECTOR, persisted=True))
+
+    __mapper_args__ = {"version_id_col": version}
+
+    author: Mapped[User | None] = relationship(lazy="joined")
+    category: Mapped[Category] = relationship(lazy="joined", innerjoin=True)
+    tags: Mapped[list[Tag]] = relationship(secondary=post_tags, lazy="selectin", order_by=Tag.name)
+    sources: Mapped[list["PostSource"]] = relationship(
+        lazy="selectin", order_by="PostSource.position", cascade="all, delete-orphan"
+    )
+
+
+# Fuzzy title matching for searches with typos (pg_trgm).
+Index(
+    "ix_posts_title_trgm",
+    func.immutable_unaccent(func.lower(Post.__table__.c.title)).label("title_key"),
+    postgresql_using="gin",
+    postgresql_ops={"title_key": "gin_trgm_ops"},
+)
+
+
+class PostSource(Base):
+    """Optional reading list or references shown under an article."""
+
+    __tablename__ = "post_sources"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    citation: Mapped[str] = mapped_column(String(500))
+    url: Mapped[str] = mapped_column(String(500), server_default="")
+
+
+class PostRevision(Base):
+    """A saved version of a post's text, for comparing and restoring."""
+
+    __tablename__ = "post_revisions"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), index=True)
+    editor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(200))
+    excerpt: Mapped[str] = mapped_column(String(500))
+    content_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    content_html: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    # Autosaves by the same person within a few minutes update one revision instead of piling up.
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    editor: Mapped[User | None] = relationship(lazy="joined")
+
+
+class SlugRedirect(Base):
+    """An old address of a post; requests for it are sent to the current one (301)."""
+
+    __tablename__ = "slug_redirects"
+
+    old_slug: Mapped[str] = mapped_column(String(200), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class Page(Base):
+    """Static pages edited in the panel: about, contact, privacy, comment rules."""
+
+    __tablename__ = "pages"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    slug: Mapped[str] = mapped_column(String(60), unique=True)
+    title: Mapped[str] = mapped_column(String(200))
+    content_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    content_html: Mapped[str] = mapped_column(Text, server_default="")
+    meta_description: Mapped[str] = mapped_column(String(160), server_default="")
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class SiteSetting(Base):
+    """One site-wide setting; the allowed keys and their shapes are in site_settings.py."""
+
+    __tablename__ = "site_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSONB)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

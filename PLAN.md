@@ -148,7 +148,7 @@ erDiagram
 | `author_profiles` | `user_id`, `bio`, `social_links` (JSONB) | `/yazar/{username}` sayfası. |
 | `categories` | `slug`, `name`, `description`, `color`, `illustration_key`, `sort_order`, `meta_title`, `meta_description` | Paneldeki yönetim ekranından düzenlenir; mevcut 5 kategori ve çizimleri taşınır. |
 | `tags`, `post_tags` | `slug`, `name` | Çoka çok ilişki. |
-| `posts` | `slug`, `title`, `excerpt`, `content_json` (JSONB), `content_html`, `status` (`draft` · `in_review` · `scheduled` · `published` · `archived`), `published_at`, `scheduled_at`, `author_id`, `category_id`, `cover_media_id`, `is_featured`, `featured_rank`, `allow_comments`, `meta_title`, `meta_description`, `canonical_url`, `og_media_id`, `noindex`, `reading_minutes`, `like_count`, `comment_count`, `view_count`, `search_vector` (tsvector, GIN indeksli), `deleted_at` | Sayaçlar denormalize, tetikleyici ya da transaction içinde güncellenir. Kısmi indeks: `WHERE status = 'published'`. |
+| `posts` | `slug`, `title`, `excerpt`, `content_json` (JSONB), `content_html`, `content_text`, `toc`, `version` (iyimser kilit), `status` (`draft` · `in_review` · `scheduled` · `published` · `archived`), `published_at`, `scheduled_at`, `author_id`, `category_id`, `cover_media_id`, `is_featured`, `featured_rank`, `allow_comments`, `meta_title`, `meta_description`, `canonical_url`, `og_media_id`, `noindex`, `reading_minutes`, `like_count`, `comment_count`, `view_count`, `search_vector` (tsvector, GIN indeksli), `deleted_at` | Sayaçlar denormalize, tetikleyici ya da transaction içinde güncellenir. Kısmi indeks: `WHERE status = 'published'`. |
 | `post_revisions` | `post_id`, `editor_id`, `title`, `content_json`, `created_at` | Her kayıtta (otomatik kayıt dahil, birleştirerek) sürüm; geri alma. |
 | `post_sources` | `post_id`, `position`, `citation`, `url` | İsteğe bağlı kaynakça ("Okuduklarım"); yazar isterse doldurur. |
 | `slug_redirects` | `old_slug` (benzersiz), `post_id` | Slug değişince eski URL 301 ile yönlenir. |
@@ -280,27 +280,33 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 
 **Amaç:** Yazının taslaktan yayına güvenli ve kontrollü bir yolculuğu; öne çıkarma, zamanlama ve geri alma.
 
-- [ ] `posts`, `categories`, `tags`, `post_revisions`, `slug_redirects`, `post_sources`, `pages`, `site_settings` tabloları (bölüm 3).
-- [ ] Durum makinesi, geçişler tek bir serviste ve testli:
-  `draft → in_review → published`, `draft → scheduled → published`, `published → archived`, `published → draft` (yayından kaldır). Yazar yalnızca `in_review`'a gönderebilir; yayınlama yetkisi editörde.
-- [ ] Arka plan işçisi (`arq`) ve Compose'da `worker` servisi.
-- [ ] Zamanlanmış yayın: arka plan işçisi dakikada bir `scheduled_at <= now()` yazıları yayınlar. Saat dilimi `Europe/Istanbul` olarak gösterilir, UTC saklanır.
-- [ ] Öne çıkarma: `is_featured` + `featured_rank`; ana sayfada 1 büyük + 2–4 ikincil yuva. Panelde sürükle-bırak ile sıralama.
-- [ ] Sabitleme: kategori sayfasında en üste sabitlenen yazı (isteğe bağlı).
-- [ ] Revizyonlar: her kayıtta sürüm; panelde iki sürümü karşılaştırma ve geri yükleme.
-- [ ] Slug değişince eski slug `slug_redirects`'e yazılır ve 301 ile yönlenir.
-- [ ] İçerik hattı: Tiptap JSON → sunucuda HTML'e çevirme → `nh3` ile izin listesine göre temizleme → `content_html`. İzin listesi açıkça tanımlı (başlıklar, paragraf, liste, alıntı, bağlantı, görsel, figür, kod, tablo, özel kutucuk). Dış bağlantılara `rel="noopener noreferrer"`. Okuma süresi ve içindekiler tablosu bu aşamada hesaplanır.
-- [ ] Türkçe tam metin arama: `search_vector = setweight(başlık, A) || setweight(özet, B) || setweight(içerik, C)`, `turkish` + `unaccent` yapılandırmasıyla, GIN indeksi. Yazım hatalarına karşı `pg_trgm` ile başlık benzerliği.
-- [ ] "Son güncelleme" tarihi (yalnızca içerik değişince; yazım düzeltmesi için "küçük değişiklik" seçeneği tarihi değiştirmez) ve isteğe bağlı kaynakça.
-- [ ] Silme yumuşak olsun (`deleted_at`); kalıcı silme yalnızca admin'de ve onaylı.
-- [ ] Herkese açık uç noktalar yalnızca `published` ve `published_at <= now()` yazıları görür; bu kural tek bir sorgu yardımcısında, her yerde aynı.
+- [x] `posts`, `categories`, `tags`, `post_tags`, `post_revisions`, `slug_redirects`, `post_sources`, `pages`, `site_settings` tabloları (göç `0003`). Eski `articles` tablosu id'leriyle `posts`'a taşındı (HTML temizlenerek, hepsi yayında), sonra kaldırıldı; geri alma da veriyi geri taşıyor. Varsayılan 5 kategori göçle ekleniyor.
+- [x] Durum makinesi tek bir yerde (`backend/publishing.py`), geçişler testli: `submit`, `withdraw` (yazar, kendi yazısı); `publish`, `schedule`, `unschedule`, `unpublish`, `archive`, `restore` (editör). Yazar metnini yalnızca taslak ya da incelemedeyken değiştirebiliyor; yayındaki yazıyı yalnızca editör değiştirip silebiliyor. Yeniden yayınlamada ilk yayın tarihi korunuyor. Yayından çıkan yazı öne çıkanlardan da çıkıyor.
+- [x] Arka plan işçisi: `python -m backend.worker`, Compose'da `worker` servisi (nabız dosyasıyla sağlık kontrolü). Tek periyodik iş için `arq` gereksizdi: işçi 30 saniyede bir çalışan sade bir döngü, PostgreSQL advisory lock ile birden fazla işçi güvenle çalışabiliyor. Görsel işleme (H4) bir iş kuyruğu gerektirirse orada karar verilecek.
+- [x] Zamanlanmış yayın: işçi `scheduled_at <= now()` yazıları yayınlıyor ve denetim kaydına (aktörsüz) yazıyor. Zamanlama saat dilimi olmadan kabul edilmiyor; geçmiş bir tarih reddediliyor. UTC saklanıyor; gösterimde `Europe/Istanbul` (UTC+3) H5/H6'da.
+- [x] Öne çıkarma: `is_featured` + `featured_rank`; `PUT /api/v1/admin/featured` sıralı listeyi (en fazla 5, yalnızca yayındaki yazılar) tek seferde değiştiriyor, `GET /api/featured` sırayla dönüyor. Sürükle-bırak arayüzü H5'te.
+- [ ] Sabitleme (kategori sayfasında en üste): isteğe bağlıydı; ihtiyaç olursa H6'da eklenir.
+- [x] Revizyonlar: her kayıtta sürüm; aynı kişinin 10 dakika içindeki kayıtları (otomatik kayıt) tek sürümde birleşiyor. Sürümler listelenip açılabiliyor ve geri yüklenebiliyor (geri yükleme de yeni bir sürüm). Karşılaştırma ekranı H5'te.
+- [x] İyimser kilit: her yazının `version`'ı var; eski sürüme dayanan kayıt 409 alıyor (iki kişi aynı yazıyı düzenlerse veri kaybı olmasın).
+- [x] Slug: yayından önce başlığı izliyor; ilk yayından sonra değişirse eski adres `slug_redirects`'e yazılıyor ve 301 ile yönleniyor. Başka bir yazı, hâlâ yönlenen eski bir adresi alamıyor.
+- [x] İçerik hattı (`backend/content.py`): editör JSON'u sunucuda HTML'e çevriliyor (her metin kaçışlanıyor, desteklenmeyen düğüm 422), ardından `nh3` izin listesiyle temizleniyor. Doğrudan gelen HTML de aynı temizleyiciden geçiyor. Desteklenen bloklar: H2–H4, paragraf, liste, alıntı, öne çıkan alıntı, ayraç, kod, tablo, görsel (hizalama: sol/orta/sağ/geniş; boyut: küçük/orta/büyük/tam; altyazı ve kaynak), 2–3 görsellik galeri, bilgi/uyarı/alıştırma kutusu, YouTube (iframe yok; tıklanınca `youtube-nocookie.com` oynatıcısı H6'da). Bağlantılar yalnızca http(s), mailto, site yolu ve #çapa; görseller yalnızca https ya da site yolu. Okuma süresi, düz metin ve içindekiler (H2/H3, benzersiz çapa id'leri) aynı adımda üretiliyor. `python -m backend.cli rerender` temizleyici değişirse hepsini yeniden üretiyor.
+- [x] Türkçe tam metin arama: `search_vector` üretilmiş kolon (başlık A, özet B, içerik C), `turkish` yapılandırması + `unaccent` (değişmez sarmalayıcıyla), GIN indeksi. Sorgu sözcükleri kök öneki olarak aranıyor ("ilişkiler" → "İlişkisi"). Yazım hatalarına karşı başlıkta `pg_trgm` benzerliği, kendi GIN indeksiyle. Sonuçlar alaka sırasıyla.
+- [x] "Son güncelleme" tarihi yalnızca içerik değişince ilerliyor; "küçük değişiklik" (yazım düzeltmesi) tarihi değiştirmiyor. İsteğe bağlı kaynakça (en fazla 30, https bağlantılı).
+- [x] Silme yumuşak (`deleted_at`): çöp kutusu listesi ve geri alma var; kalıcı silme yalnızca yöneticide ve yalnızca çöp kutusundaki yazı için.
+- [x] Herkese açık her sorgu tek bir koşuldan geçiyor (`repository.is_public()`: yayında, silinmemiş, `published_at <= now()`).
+- [x] Kategori yönetimi (renk, illüstrasyon, sıra, SEO alanları; içinde yazı olan kategori silinemiyor), etiket yönetimi (büyük/küçük harf duyarsız, yeniden adlandırma, silme). Yazar mevcut etiketleri kullanabiliyor, yenisini editör ekliyor.
+- [x] Sabit sayfalar (`PUT /api/v1/admin/pages/{slug}`, `GET /api/pages/{slug}`), aynı içerik hattıyla.
+- [x] Site ayarları: `identity`, `announcement`, `social`, `menu` anahtarları sabit şemalarla (bağlantılar yalnızca https ya da site yolu); `GET /api/settings` herkese açık.
+- [x] Mevcut ön yüzün okuduğu alanlar (`/api/articles`, `summary`, `content`, `date`, `category`...) aynen korunuyor; yeni alanlar yanlarına eklendi. Ön yüz H6'da sunucu tarafı render'a geçecek.
 
 **Kabul kriterleri**
-- Taslak, zamanlanmış ve arşivlenmiş yazılar herkese açık sayfalarda, aramada, sitemap'te, RSS'te ve API'de görünmüyor (her biri için test).
-- `<script>`, `onerror=`, `javascript:` bağlantısı, `style` içinde `expression` gibi zararlı içerik `content_html`'e ulaşmıyor (test listesi OWASP XSS örneklerinden).
-- "kaygi", "KAYGI" ve "kaygılar" aramaları "Kaygı ve Uyku İlişkisi" yazısını buluyor.
-- Zamanlanan bir yazı belirlenen dakikada kendiliğinden yayına giriyor (testle; saat taklit edilerek).
-- Slug değiştirilen yazının eski URL'si 301 döndürüyor.
+- [x] Taslak, incelemedeki, zamanlanmış, arşivlenmiş ve çöp kutusundaki yazılar tek yazı (slug ve id ile), liste, arama, etiket filtresi, etiket listesi ve kategori sayılarında görünmüyor (her durum için test). Sitemap ve RSS H8'de aynı `is_public()` koşulunu kullanacak.
+- [x] `<script>`, `onerror`, `onload`, `javascript:` (büyük/küçük harf karışık dahil), `data:` bağlantısı, `style` içinde `expression`/`url(javascript:)`, iframe, object, form, SVG ve mXSS örneği `content_html`'e ulaşmıyor (12 örnekli test).
+- [x] "kaygi", "KAYGI", "Kaygı", "kaygılar", "kaygıların", "uyku" ve "ilişkiler" aramaları "Kaygı ve Uyku İlişkisi" yazısını buluyor; "sinir koymk" yazım hatası da doğru yazıyı buluyor.
+- [x] Zamanlanan yazı, saat taklit edilerek tam zamanında yayına giriyor (test); gerçek yığında işçi 20 saniye sonraya zamanlanan yazıyı kendiliğinden yayınladı.
+- [x] Slug değiştirilen yazının eski adresi 301 ile yenisine gidiyor (test ve uçtan uca).
+- [x] 242 test, mypy, Ruff, pip-audit, Trivy temiz; yük testi sıfır hata; mevcut ön yüz yeni API ile konsol hatası olmadan çalışıyor.
+- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
 
 ---
 

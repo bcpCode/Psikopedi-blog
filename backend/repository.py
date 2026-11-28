@@ -1,9 +1,11 @@
-"""Data access for articles, kept separate from the HTTP layer."""
+"""Queries. The rule for what readers may see lives here, in `published()`, and nowhere else."""
 
-from sqlalchemy import func, or_, select
+from typing import Any
+
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from .models import Article, User
+from .models import Category, Post, PostStatus, SlugRedirect, Tag, User, post_tags
 from .permissions import Perm, has_permission
 from .utils import slugify
 
@@ -12,54 +14,135 @@ from .utils import slugify
 MAX_ID = 2**31 - 1
 SLUG_MAX = 200
 _SLUG_SUFFIX_ROOM = 10  # "-" plus up to nine digits
+# How close a title must be to a misspelled query (pg_trgm word similarity, 0..1).
+FUZZY_THRESHOLD = 0.5
 
 
-def list_articles(
-    db: Session, q: str | None, limit: int, offset: int, category: str | None = None
-) -> tuple[list[Article], int]:
-    stmt = select(Article)
+def is_public():
+    """SQL condition for a post readers may see: published and not in the trash.
+
+    Every public query (lists, search, single posts, counts, feeds, sitemap)
+    goes through this, so a draft cannot leak through one forgotten filter.
+    """
+    return and_(Post.status == PostStatus.PUBLISHED, Post.deleted_at.is_(None), Post.published_at <= func.now())
+
+
+def published() -> Select[Any]:
+    return select(Post).where(is_public())
+
+
+def _search_condition(q: str):
+    query = func.search_query(q)
+    fuzzy = func.word_similarity(
+        func.immutable_unaccent(func.lower(q)), func.immutable_unaccent(func.lower(Post.title))
+    )
+    return or_(Post.search_vector.op("@@")(query), fuzzy >= FUZZY_THRESHOLD), query
+
+
+def list_public(
+    db: Session,
+    *,
+    q: str | None = None,
+    category: str | None = None,
+    tag: str | None = None,
+    author: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[Post], int]:
+    stmt = published()
+    order: list[Any] = [Post.published_at.desc(), Post.id.desc()]
     if category:
-        stmt = stmt.where(Article.category == category)
+        stmt = stmt.join(Post.category).where(Category.slug == category)
+    if tag:
+        stmt = stmt.where(Post.id.in_(select(post_tags.c.post_id).join(Tag).where(Tag.slug == tag)))
+    if author:
+        stmt = stmt.where(Post.author_id.in_(select(User.id).where(User.username == author)))
     if q:
-        pattern = f"%{q}%"
-        stmt = stmt.where(
-            or_(Article.title.ilike(pattern), Article.summary.ilike(pattern), Article.content.ilike(pattern))
-        )
+        condition, query = _search_condition(q)
+        stmt = stmt.where(condition)
+        order = [func.ts_rank(Post.search_vector, query).desc(), *order]
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rows = db.scalars(stmt.order_by(Article.date.desc(), Article.id.desc()).limit(limit).offset(offset)).all()
+    rows = db.scalars(stmt.order_by(*order).limit(limit).offset(offset)).unique().all()
     return list(rows), total
 
 
-def category_counts(db: Session) -> dict[str, int]:
-    rows = db.execute(select(Article.category, func.count()).group_by(Article.category))
-    return {slug: count for slug, count in rows}
+def featured(db: Session) -> list[Post]:
+    stmt = published().where(Post.is_featured).order_by(Post.featured_rank.asc().nulls_last(), Post.published_at.desc())
+    return list(db.scalars(stmt).unique())
 
 
-def get_by_id_or_slug(db: Session, id_or_slug: str) -> Article | None:
-    if id_or_slug.isdigit() and int(id_or_slug) <= MAX_ID:
-        article = db.get(Article, int(id_or_slug))
-        if article:
-            return article
-    return db.scalar(select(Article).where(Article.slug == id_or_slug))
+def public_post(db: Session, id_or_slug: str) -> tuple[Post | None, str | None]:
+    """A visible post by slug, or by numeric id (old `?id=3` links).
+
+    Returns (post, None), or (None, new_slug) when the slug is an old address
+    of a post that moved, or (None, None).
+    """
+    post = db.scalar(published().where(Post.slug == id_or_slug))
+    if post is None and id_or_slug.isdigit() and int(id_or_slug) <= MAX_ID:
+        post = db.scalar(published().where(Post.id == int(id_or_slug)))
+    if post is not None:
+        return post, None
+    moved = db.scalar(
+        select(Post.slug)
+        .join(SlugRedirect, SlugRedirect.post_id == Post.id)
+        .where(SlugRedirect.old_slug == id_or_slug, is_public())
+    )
+    return None, moved
+
+
+def related(db: Session, post: Post, limit: int = 3) -> list[Post]:
+    stmt = published().where(Post.category_id == post.category_id, Post.id != post.id)
+    return list(db.scalars(stmt.order_by(Post.published_at.desc()).limit(limit)).unique())
+
+
+def category_counts(db: Session) -> dict[int, int]:
+    rows = db.execute(select(Post.category_id, func.count()).where(is_public()).group_by(Post.category_id))
+    return {category_id: count for category_id, count in rows}
+
+
+def tag_counts(db: Session) -> list[tuple[Tag, int]]:
+    rows = db.execute(
+        select(Tag, func.count(Post.id))
+        .join(post_tags, post_tags.c.tag_id == Tag.id)
+        .join(Post, Post.id == post_tags.c.post_id)
+        .where(is_public())
+        .group_by(Tag.id)
+        .order_by(func.count(Post.id).desc(), Tag.name)
+    )
+    return [(tag, count) for tag, count in rows]
+
+
+# --- For the panel ---------------------------------------------------------
+
+
+def editable_post(db: Session, post_id: int, user: User, *, include_deleted: bool = False) -> Post | None:
+    """The post if `user` may work on it: any post for editors, only their own for authors.
+
+    Ownership is part of the query, so a post the user may not touch looks
+    exactly like one that does not exist.
+    """
+    stmt = select(Post).where(Post.id == post_id).with_for_update(of=Post)
+    if not include_deleted:
+        stmt = stmt.where(Post.deleted_at.is_(None))
+    if not has_permission(user.role, Perm.WRITE_ANY_ARTICLE):
+        stmt = stmt.where(Post.author_id == user.id)
+    return db.scalar(stmt)
 
 
 def unique_slug(db: Session, wanted: str, exclude_id: int | None = None) -> str:
-    """Return `wanted` (slugified), suffixed with -2, -3, ... if already taken."""
+    """`wanted` as a slug, suffixed -2, -3, ... if a post or another post's old address has it."""
     base = slugify(wanted)[: SLUG_MAX - _SLUG_SUFFIX_ROOM].rstrip("-")
-    stmt = select(Article.slug).where(or_(Article.slug == base, Article.slug.like(f"{base}-%")))
+    like = or_(Post.slug == base, Post.slug.like(f"{base}-%"))
+    posts = select(Post.slug).where(like)
+    redirects = select(SlugRedirect.old_slug).where(
+        or_(SlugRedirect.old_slug == base, SlugRedirect.old_slug.like(f"{base}-%"))
+    )
     if exclude_id is not None:
-        stmt = stmt.where(Article.id != exclude_id)
-    taken = set(db.scalars(stmt))
+        posts = posts.where(Post.id != exclude_id)
+        redirects = redirects.where(SlugRedirect.post_id != exclude_id)
+    taken = set(db.scalars(posts)) | set(db.scalars(redirects))
     slug, k = base, 2
     while slug in taken:
         slug = f"{base}-{k}"
         k += 1
     return slug
-
-
-def editable_article(db: Session, article_id: int, user: User) -> Article | None:
-    """The article if `user` may edit it: any article for editors, only their own for authors."""
-    stmt = select(Article).where(Article.id == article_id).with_for_update()
-    if not has_permission(user.role, Perm.WRITE_ANY_ARTICLE):
-        stmt = stmt.where(Article.author_id == user.id)
-    return db.scalar(stmt)

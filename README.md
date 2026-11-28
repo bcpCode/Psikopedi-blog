@@ -3,7 +3,7 @@
 A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style frontend. Readers browse short articles by category; a small team writes them through an API protected by sessions and two-factor sign-in.
 
 [![CI](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml/badge.svg)](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-156%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-242%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SQLAlchemy%202-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
@@ -12,7 +12,7 @@ A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style f
 
 ![Filtering by category, searching and opening an article](docs/screenshots/demo-desktop.gif)
 
-> **Status:** being turned into a production blog. The goal-based roadmap is in [PLAN.md](PLAN.md) (Turkish). Done so far: H1, a real PostgreSQL database with migrations; H2, team accounts with two-factor login.
+> **Status:** being turned into a production blog. The goal-based roadmap is in [PLAN.md](PLAN.md) (Turkish). Done so far: H1, a real PostgreSQL database with migrations; H2, team accounts with two-factor login; H3, drafts, review, scheduling and the content pipeline.
 
 ## Why I built this
 
@@ -20,13 +20,17 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 
 ## What it does
 
-- Lists articles newest first, with search, pagination and a filter per category
-- Shows five categories with live article counts; clicking one filters the list
-- Renders each article with reading time and related posts from the same category
+- Lists articles newest first, with Turkish full-text search ("kaygılar" finds "Kaygı", typos in titles are forgiven), pagination and filters by category, tag and author
+- Shows categories with live article counts; categories, tags, static pages and site settings are edited by the team
+- Renders each article with reading time, a table of contents, sources and related posts from the same category
+- Takes posts from draft through review to published, scheduled or archived; authors submit, editors publish, and a worker publishes scheduled posts on time
+- Keeps every saved version of a post, which can be restored; refuses an edit based on an outdated version (409); keeps old addresses working with a 301 after a slug change
+- Renders the editor's JSON on the server and passes all article HTML through an allow-list sanitizer (nh3): aligned and sized images with captions, galleries, callouts, tables, click-to-load YouTube
+- Lets editors choose and order the featured posts for the home page; deleted posts go to a trash and can be restored
 - Signs the site team in with an Argon2id password and a required authenticator-app code (TOTP), with one-time recovery codes; readers need no account
 - Keeps sessions on the server, in an HttpOnly `__Host-` cookie, so they can be listed and ended (logout, "sign out everywhere", password change, suspension)
 - Brings new team members in by e-mailed invitation; there is no public sign-up. Password resets use single-use links that do not reveal whether an address exists
-- Gives authors, editors and admins different rights: authors edit only their own articles, editors any article, admins also manage the team and read the audit log
+- Gives authors, editors and admins different rights: authors edit only their own drafts, editors any post, admins also manage the team and read the audit log
 - Protects every state-changing request with a per-session CSRF token and an Origin check, and limits failed logins per IP and per account in Redis
 - Records security-relevant actions in an audit log the app itself cannot alter
 - Generates slugs from Turkish titles (`Kaygı ve Uyku İlişkisi` becomes `kaygi-ve-uyku-iliskisi`) and keeps them unique
@@ -75,7 +79,7 @@ One process serves both the API and the frontend, so there is no CORS setup and 
 ```
 backend/
   main.py           app factory: middleware, routers, static frontend
-  routers/          articles.py (public), auth.py (sign-in), team.py, admin.py (articles)
+  routers/          articles.py (public), auth.py (sign-in), team.py, admin.py (posts), taxonomy.py
   repository.py     queries: search, filters, pagination, slug uniqueness
   security.py       request authentication, CSRF and permission checks
   permissions.py    roles and what each may do
@@ -86,11 +90,16 @@ backend/
   ratelimit.py      sliding-window limits in Redis
   mail.py           invitation and reset e-mails
   audit.py          audit log entries
+  content.py        editor JSON to HTML, sanitizer, table of contents
+  publishing.py     the draft → review → published workflow and scheduled publishing
+  posts.py          saving posts: revisions, slugs, tags, sources
+  worker.py         background worker (scheduled posts)
+  site_settings.py  shapes of the site-wide settings
   headers.py        CSP and security headers
   database.py       engine, sessions, schema version check
   migrations/       Alembic migrations
   cli.py            management commands (seed, import-sqlite)
-  models.py, schemas.py, categories.py, seed.py, config.py
+  models.py, schemas.py, post_schemas.py, categories.py, seed.py, config.py
 frontend/
   index.html, article.html, home.js, article.js, app.js
   illustrations.js  the drawings
@@ -109,7 +118,7 @@ docker compose up --build
 # http://localhost:8000
 ```
 
-This starts PostgreSQL and Redis, applies the migrations, adds the sample articles to an empty database and starts the site. Then create the first admin account:
+This starts PostgreSQL, Redis and the background worker, applies the migrations, adds the sample articles to an empty database and starts the site. Then create the first admin account:
 
 ```bash
 docker compose exec web python -m backend.cli create-admin --email you@example.com --name "Your Name"
@@ -148,7 +157,8 @@ c = httpx.Client(base_url="http://localhost:8000")
 ticket = c.post("/api/v1/auth/login", json={"email": "you@example.com", "password": "..."}).json()["ticket"]
 session = c.post("/api/v1/auth/login/2fa", json={"ticket": ticket, "code": input("Code: ")}).json()
 c.headers["X-CSRF-Token"] = session["csrf_token"]
-c.post("/api/v1/admin/articles", json={"title": "Öz Şefkat Nedir?", "category": "farkindalik", "content": "<p>...</p>"})
+post = c.post("/api/v1/admin/posts", json={"title": "Öz Şefkat Nedir?", "category": "farkindalik", "content_html": "<p>...</p>"}).json()
+c.post(f"/api/v1/admin/posts/{post['id']}/transition", json={"action": "publish"})  # editors and admins
 ```
 
 The full API is documented at `/docs` while the server runs locally.
@@ -163,7 +173,11 @@ The full API is documented at `/docs` while the server runs locally.
 | POST | `/api/v1/auth/password-reset`, `/password-reset/confirm` | anyone | Reset by e-mailed link |
 | POST | `/api/v1/auth/invites/lookup`, `/invites/accept` | anyone with an invite | Accept an invitation |
 | POST | `/api/v1/auth/2fa/setup`, `/2fa/confirm`, `/2fa/recovery-codes` | signed in | Set up 2FA, new recovery codes |
-| POST / PATCH / DELETE | `/api/v1/admin/articles` | author (own), editor (any) | Write articles |
+| GET | `/api/featured`, `/api/tags`, `/api/pages/{slug}`, `/api/settings` | anyone | Featured posts, tags, static pages, site settings |
+| GET / POST / PATCH / DELETE | `/api/v1/admin/posts`, `/posts/{id}/transition`, `/posts/{id}/revisions` | author (own drafts), editor (any) | Write, submit, publish, schedule, restore versions, trash |
+| PUT | `/api/v1/admin/featured` | editor | Featured posts in order |
+| GET / POST / PATCH / DELETE / PUT | `/api/v1/admin/categories`, `/tags`, `/pages/{slug}` | editor | Categories, tags, static pages |
+| GET / PUT | `/api/v1/admin/settings/{key}` | admin | Site settings |
 | GET / POST / PATCH | `/api/v1/team/...` | admin | Invite, change role or status, reset 2FA, audit log |
 
 <details>
@@ -191,7 +205,7 @@ The full API is documented at `/docs` while the server runs locally.
 
 **Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump`; `scripts/restore.sh` restores one into an empty database.
 
-**Tests:** `pytest` runs 156 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every `/api/v1` route has an access test, and that limits hold across two app instances. CI runs Ruff, mypy, pip-audit, the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
+**Tests:** `pytest` runs 242 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every `/api/v1` route has an access test, that limits hold across two app instances, that unpublished posts never appear anywhere public, and that a list of XSS payloads never survives the sanitizer. CI runs Ruff, mypy, pip-audit, the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
 
 ## Technical decisions
 
@@ -210,10 +224,10 @@ The full API is documented at `/docs` while the server runs locally.
 ## Known limitations
 
 - There is no admin panel yet (goal H5); writing happens through the API.
-- Until drafts arrive (goal H3), creating an article publishes it, even for authors.
+- Images are linked by URL until media uploads arrive (goal H4).
 - Someone who learns the password of an account that has not set up 2FA yet can set it up first. New accounts are asked to set it up right after accepting the invitation.
 
-Next up: see [PLAN.md](PLAN.md). H3 adds drafts, review, scheduling, featured posts and tags.
+Next up: see [PLAN.md](PLAN.md). H4 adds image uploads and a media library; H5 the admin panel and editor.
 
 ## License
 

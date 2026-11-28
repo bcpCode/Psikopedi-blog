@@ -41,7 +41,8 @@ def test_search(client):
 
 
 def test_data_persists_across_app_restarts(make_client, auth_headers, client):
-    created = client.post("/api/v1/admin/articles", json={"title": "Kalıcı Yazı"}, headers=auth_headers).json()
+    created = client.post("/api/v1/admin/posts", json={"title": "Kalıcı Yazı", "category": "iliskiler"}).json()
+    client.post(f"/api/v1/admin/posts/{created['id']}/transition", json={"action": "publish"})
     restarted = make_client()
     assert restarted.get(f"/api/articles/{created['slug']}").status_code == 200
     assert restarted.get("/api/articles").headers["X-Total-Count"] == str(len(SAMPLE_ARTICLES) + 1)

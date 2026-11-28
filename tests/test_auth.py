@@ -136,7 +136,7 @@ def test_new_account_must_set_up_two_factor(client, make_member, clean_db):
     old_cookie = client.cookies[COOKIE]
 
     # Everything except setting up 2FA is closed.
-    blocked = client.post("/api/v1/admin/articles", json={"title": "x"}, headers=csrf)
+    blocked = client.post("/api/v1/admin/posts", json={"title": "x", "category": "iliskiler"}, headers=csrf)
     assert blocked.status_code == 403 and blocked.json()["detail"]["code"] == "mfa_setup_required"
     assert client.get("/api/v1/auth/sessions").status_code == 403
 
@@ -152,7 +152,10 @@ def test_new_account_must_set_up_two_factor(client, make_member, clean_db):
     # A new session token replaces the restricted one.
     assert client.cookies[COOKIE] != old_cookie
     client.headers["X-CSRF-Token"] = done.json()["session"]["csrf_token"]
-    assert client.post("/api/v1/admin/articles", json={"title": "Artık yazabilirim"}).status_code == 201
+    assert (
+        client.post("/api/v1/admin/posts", json={"title": "Artık yazabilirim", "category": "iliskiler"}).status_code
+        == 201
+    )
     _use_cookie(client, old_cookie)
     assert client.get("/api/v1/auth/session").status_code == 401
 
@@ -273,11 +276,14 @@ def test_state_changes_need_the_csrf_token(client, editor):
     sign_in(client, editor)
     token = client.headers.pop("X-CSRF-Token")
     for headers in ({}, {"X-CSRF-Token": "forged"}, {"X-CSRF-Token": ("A" if token[0] != "A" else "B") + token[1:]}):
-        res = client.post("/api/v1/admin/articles", json={"title": "x"}, headers=headers)
+        res = client.post("/api/v1/admin/posts", json={"title": "x", "category": "iliskiler"}, headers=headers)
         assert res.status_code == 403 and res.json()["detail"]["code"] == "csrf_failed"
     assert client.get("/api/v1/auth/session").status_code == 200  # reads need no token
     assert (
-        client.post("/api/v1/admin/articles", json={"title": "ok"}, headers={"X-CSRF-Token": token}).status_code == 201
+        client.post(
+            "/api/v1/admin/posts", json={"title": "ok", "category": "iliskiler"}, headers={"X-CSRF-Token": token}
+        ).status_code
+        == 201
     )
 
 
@@ -285,7 +291,9 @@ def test_csrf_token_is_bound_to_the_session(client, editor, make_member, make_cl
     other = make_client()
     other_token = sign_in(other, make_member(Role.EDITOR))
     sign_in(client, editor)
-    res = client.post("/api/v1/admin/articles", json={"title": "x"}, headers={"X-CSRF-Token": other_token})
+    res = client.post(
+        "/api/v1/admin/posts", json={"title": "x", "category": "iliskiler"}, headers={"X-CSRF-Token": other_token}
+    )
     assert res.status_code == 403
 
 
