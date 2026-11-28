@@ -89,8 +89,18 @@ def _insert_image(page, file_path, align, size, alt, caption):
     page.locator("dialog[open]").wait_for(state="detached")  # closes once uploaded and inserted
     figure = figures.nth(before)
     figure.wait_for()
-    figure.click()
+    # Click once the picture has its size; before that the click can miss the figure.
+    figure.locator("img").evaluate("img => img.complete || new Promise(done => img.addEventListener('load', done))")
     tools = figure.locator(".ed-figure-tools")
+    # The first click on the first inserted image sometimes does not select it (KNOWN_ISSUES K17).
+    for _ in range(4):
+        if tools.is_visible():
+            break
+        figure.click()
+        try:
+            tools.wait_for(timeout=1500)
+        except playwright.TimeoutError:
+            continue
     tools.get_by_role("button", name=align, exact=True).click()
     tools.get_by_role("button", name=size, exact=True).click()
     tools.get_by_label("Alt metin").fill(alt)
