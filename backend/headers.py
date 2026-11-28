@@ -1,18 +1,22 @@
 """Security headers on every response, and the Origin check for state-changing API calls."""
 
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import JSONResponse
 
-# The site loads GSAP and DOMPurify from cdnjs/jsdelivr and fonts from Google.
-# Article images may be any https URL, so img-src stays broad.
+# Everything the site needs comes from this origin: fonts, scripts and images
+# (uploads are re-encoded and served from /media). Inline styles stay allowed for
+# category colors in style attributes; scripts never run inline. YouTube is
+# framed only after a reader clicks a video (youtube-nocookie.com).
 SITE_CSP = "; ".join(
     [
         "default-src 'self'",
-        "script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
-        "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com",
-        "img-src 'self' https: data:",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self'",
+        "img-src 'self' data:",
         "connect-src 'self'",
+        "frame-src 'self' https://www.youtube-nocookie.com",  # 'self': the panel's preview iframe
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
@@ -88,3 +92,18 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         if self.hsts:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
+
+
+class SiteGZipMiddleware(GZipMiddleware):
+    """Compress pages and static files, but not the API.
+
+    API responses carry CSRF tokens and session details next to text a request
+    can influence, the setting where compression leaks secrets (BREACH). Public
+    pages carry no secrets.
+    """
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)

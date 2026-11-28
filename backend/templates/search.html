@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{% if q %}“{{ q }}” için arama{% else %}Arama{% endif %} | {{ identity.title }}{% endblock %}
+
+{% block content %}
+<div class="container narrow-wide">
+  <header class="page-header">
+    {{ ui.breadcrumb([("Arama", None)]) }}
+    <h1>{% if q %}“{{ q }}” için sonuçlar{% else %}Yazılarda ara{% endif %}</h1>
+    {{ ui.search_form(q=q, id="sayfa-arama") }}
+    {% if q %}
+    <p class="meta" role="status">{{ pager.total if pager else 0 }} sonuç bulundu</p>
+    {% endif %}
+  </header>
+
+  {% if posts %}
+  <ul class="result-list" role="list">
+    {% for post in posts %}
+    <li>{{ ui.post_card(post, heading="h2", variant="card-row", sizes="200px", snippet=snippets.get(post.id)) }}</li>
+    {% endfor %}
+  </ul>
+  {{ ui.pagination(pager) }}
+  {% elif q %}
+  <div class="empty">
+    <p><strong>Bu aramaya uygun yazı bulunamadı.</strong> Daha kısa ya da farklı bir kelime dene; ya da bir kategoriye göz at:</p>
+    <ul class="tag-list" role="list">
+      {% for category, count in categories %}
+      <li><a class="chip" href="/kategori/{{ category.slug }}" style="--cat: {{ category.color }}">{{ category.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% if suggestions %}
+  <section class="section" aria-labelledby="oneriler">
+    <h2 id="oneriler" class="section-title">Son yazılar</h2>
+    {{ ui.post_grid(suggestions, columns="cols-2") }}
+  </section>
+  {% endif %}
+  {% else %}
+  <div class="empty">
+    <p>Bir konu, duygu ya da kelime yaz: kaygı, uyku, öz şefkat…</p>
+    <ul class="tag-list" role="list">
+      {% for category, count in categories %}
+      <li><a class="chip" href="/kategori/{{ category.slug }}" style="--cat: {{ category.color }}">{{ category.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,8 +1,9 @@
 """Queries. The rule for what readers may see lives here, in `published()`, and nowhere else."""
 
+import datetime as dt
 from typing import Any
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, String, and_, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from .models import Category, Post, PostStatus, SlugRedirect, Tag, User, post_tags
@@ -110,6 +111,66 @@ def tag_counts(db: Session) -> list[tuple[Tag, int]]:
         .order_by(func.count(Post.id).desc(), Tag.name)
     )
     return [(tag, count) for tag, count in rows]
+
+
+# --- For the public site ---------------------------------------------------
+
+# Private-use characters mark matches in search snippets; the text around
+# them is escaped before they become <mark> tags (site.highlight).
+MARK_START, MARK_END = "\ue000", "\ue001"
+_HEADLINE_OPTIONS = (
+    f'MaxFragments=2, MaxWords=22, MinWords=10, FragmentDelimiter=" … ", StartSel={MARK_START}, StopSel={MARK_END}'
+)
+
+
+def _highlight_query(q: str):
+    # Like search_query() but without unaccent: snippets come from the original
+    # text, so words typed with Turkish letters are marked in it.
+    plain = func.cast(func.plainto_tsquery("turkish", q), String)
+    return func.to_tsquery("turkish", func.regexp_replace(plain, "'([^']+)'", r"'\1':*", "g"))
+
+
+def search_snippets(db: Session, q: str, post_ids: list[int]) -> dict[int, str]:
+    """Matching passages of each post's text, with matches between MARK_START and MARK_END."""
+    if not post_ids:
+        return {}
+    headline = func.ts_headline("turkish", Post.content_text, _highlight_query(q), _HEADLINE_OPTIONS)
+    rows = db.execute(select(Post.id, headline).where(Post.id.in_(post_ids)))
+    return {post_id: text for post_id, text in rows if MARK_START in text}
+
+
+def adjacent(db: Session, post: Post) -> tuple[Post | None, Post | None]:
+    """The previous (older) and next (newer) published posts."""
+    key = (Post.published_at, Post.id)
+    here = (post.published_at, post.id)
+    older = db.scalar(
+        published().where(tuple_(*key) < tuple_(*here)).order_by(Post.published_at.desc(), Post.id.desc()).limit(1)
+    )
+    newer = db.scalar(
+        published().where(tuple_(*key) > tuple_(*here)).order_by(Post.published_at.asc(), Post.id.asc()).limit(1)
+    )
+    return older, newer
+
+
+def archive(db: Session) -> list[tuple[dt.datetime, str, str]]:
+    """(published_at, slug, title) of every published post, newest first."""
+    rows = db.execute(
+        select(Post.published_at, Post.slug, Post.title).where(is_public()).order_by(Post.published_at.desc())
+    )
+    return [(published_at, slug, title) for published_at, slug, title in rows if published_at is not None]
+
+
+def random_slug(db: Session) -> str | None:
+    return db.scalar(select(Post.slug).where(is_public()).order_by(func.random()).limit(1))
+
+
+def public_author(db: Session, username: str) -> User | None:
+    """A team member, but only one with something published: the rest of the team stays private."""
+    return db.scalar(
+        select(User).where(
+            User.username == username, select(Post.id).where(Post.author_id == User.id, is_public()).exists()
+        )
+    )
 
 
 # --- For the panel ---------------------------------------------------------

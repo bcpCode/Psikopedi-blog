@@ -180,7 +180,7 @@ def preview_link(
         audit.record(db, "post.preview_link", actor=auth.user, target_type="post", target_id=post.id)
     expires = int(time.time()) + PREVIEW_DAYS * 86400
     token = preview_token(settings.secret_key, post.id, expires)
-    return {"url": f"{settings.public_base_url}/article.html?onizleme={token}", "token": token, "expires_at": expires}
+    return {"url": f"{settings.public_base_url}/onizleme/{token}", "token": token, "expires_at": expires}
 
 
 # --- Trash -----------------------------------------------------------------

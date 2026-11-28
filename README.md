@@ -1,6 +1,6 @@
 # Psikopedi
 
-A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style frontend. Readers browse short articles by category; a small team writes them through an API protected by sessions and two-factor sign-in.
+A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style design. Readers get fast, server-rendered pages that work without JavaScript; a small team writes in an admin panel protected by sessions and two-factor sign-in.
 
 [![CI](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml/badge.svg)](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml)
 ![Tests](https://img.shields.io/badge/tests-296%20passing-brightgreen)
@@ -10,7 +10,6 @@ A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style f
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-![Filtering by category, searching and opening an article](docs/screenshots/demo-desktop.gif)
 
 > **Status:** being turned into a production blog. The goal-based roadmap is in [PLAN.md](PLAN.md) (Turkish). Done so far: H1, a real PostgreSQL database with migrations; H2, team accounts with two-factor login; H3, drafts, review, scheduling and the content pipeline; H4, image uploads and the media library; H5, the admin panel.
 
@@ -20,9 +19,10 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 
 ## What it does
 
-- Lists articles newest first, with Turkish full-text search ("kaygılar" finds "Kaygı", typos in titles are forgiven), pagination and filters by category, tag and author
+- Serves every public page as complete HTML from the server (Jinja2): home with featured posts, article, category, tag, author, search, archive and static pages, with readable Turkish URLs (`/yazi/…`, `/kategori/…`) and 301s from the old ones. Nothing is loaded from other sites: fonts, the one small script and all images come from the blog itself
+- Lists articles newest first, with Turkish full-text search and highlighted matches in the results ("kaygılar" finds "Kaygı", typos in titles are forgiven), pagination and filters by category, tag and author
 - Shows categories with live article counts; categories, tags, static pages and site settings are edited by the team
-- Renders each article with reading time, a table of contents, sources and related posts from the same category
+- Renders each article with author, dates, reading time, a table of contents (a sticky side column on wide screens, folding on phones), a reading progress bar, sources, tags, share links without tracking scripts, previous/next and related posts
 - Takes posts from draft through review to published, scheduled or archived; authors submit, editors publish, and a worker publishes scheduled posts on time
 - Keeps every saved version of a post, which can be restored; refuses an edit based on an outdated version (409); keeps old addresses working with a 301 after a slug change
 - Renders the editor's JSON on the server and passes all article HTML through an allow-list sanitizer (nh3): aligned and sized images with captions, galleries, callouts, tables, click-to-load YouTube
@@ -37,13 +37,13 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 - Records security-relevant actions in an audit log the app itself cannot alter
 - Generates slugs from Turkish titles (`Kaygı ve Uyku İlişkisi` becomes `kaygi-ve-uyku-iliskisi`) and keeps them unique
 - Sends a Content-Security-Policy and the usual security headers on every page
-- Works on phones: the category cards turn into a swipeable strip
+- Works on phones: the category cards turn into a swipeable strip, the menu folds, nothing scrolls sideways. Pages are checked with axe in a real browser on desktop and phone sizes
 
 ## Screenshots
 
-| Home | Article | Phone |
+| Home | Category | Phone |
 |---|---|---|
-| ![Home page with category cards and hero](docs/screenshots/home.png) | ![Article page](docs/screenshots/article.png) | ![Home page on a phone](docs/screenshots/mobile.png) |
+| ![Home page with a welcome band, category cards and featured posts](docs/screenshots/home.png) | ![Category page with its posts](docs/screenshots/category.png) | ![An article on a phone](docs/screenshots/mobile-article.png) |
 
 The admin panel at `/panel`:
 
@@ -52,26 +52,30 @@ The admin panel at `/panel`:
 | ![Post editor with toolbar, publishing checklist and actions](docs/screenshots/panel-editor.png) | ![Post list with filters](docs/screenshots/panel-posts.png) | ![Dashboard with counts per status](docs/screenshots/panel-dashboard.png) |
 
 <details>
-<summary>More: mobile demo, full home page, API docs</summary>
+<summary>More: full home page, article, home on a phone, API docs</summary>
 
-![Swiping the category strip on a phone](docs/screenshots/demo-mobile.gif)
+![Full home page with featured posts, latest posts and the sidebar](docs/screenshots/home-full.png)
 
-![Full home page with the article grid](docs/screenshots/home-full.png)
+![Article page with its cover](docs/screenshots/article.png)
+
+![Home page on a phone](docs/screenshots/mobile.png)
 
 ![Swagger UI](docs/screenshots/api-docs.png)
 
 </details>
 
-The illustrations (the reader, the worried cloud, the sprout, the sleepy moon and friends) are SVGs drawn for this project in `frontend/illustrations.js`. Articles without a cover image use their category's drawing, so the site needs no image host.
+The illustrations (the reader, the worried cloud, the sprout, the sleepy moon and friends) are SVGs drawn for this project in `backend/templates/illustrations/`, inlined into the pages. Articles without a cover image use their category's drawing, so the site needs no image host.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-    Browser -- "HTML, JS, CSS" --> Static[Static files]
-    Browser -- "JSON /api/*" --> Routers
+    Browser -- "pages" --> Site[site.py + Jinja2 templates]
+    Browser -- "CSS, JS, fonts" --> Static[/static, hashed, cached a year/]
+    Panel[Admin panel /panel] -- "JSON /api/v1/*" --> Routers
     subgraph FastAPI
-        Routers[articles · auth · team · admin] --> Security[sessions + Argon2id + TOTP + CSRF]
+        Site --> Repo
+        Routers[auth · team · admin · media] --> Security[sessions + Argon2id + TOTP + CSRF]
         Security --> Redis[(Redis: rate limits, login tickets)]
         Routers --> Repo[repository.py]
         Repo --> ORM[SQLAlchemy models]
@@ -80,14 +84,16 @@ flowchart LR
     Alembic[Alembic migrations] -. schema owner role .-> DB
 ```
 
-One process serves both the API and the frontend, so there is no CORS setup and nothing to build: the frontend is plain ES modules.
+One process serves the pages, the panel and the API, so there is no CORS setup. The public site needs no build step: the app joins and minifies its CSS at startup and names the file after its content.
 
-**Stack:** React 19, TypeScript, Vite and Tiptap for the panel · Python, FastAPI, SQLAlchemy 2, Alembic, psycopg 3, Pydantic, argon2-cffi, pyotp, PostgreSQL 17, Redis 7 · vanilla JavaScript, GSAP for small animations, DOMPurify for article HTML · pytest, Ruff, mypy, GitHub Actions (CodeQL, pip-audit, Trivy, gitleaks), Docker Compose
+**Stack:** React 19, TypeScript, Vite and Tiptap for the panel · Python, FastAPI, SQLAlchemy 2, Alembic, psycopg 3, Pydantic, argon2-cffi, pyotp, PostgreSQL 17, Redis 7 · Jinja2 templates, plain CSS and a 3 KB script for the public site · pytest, Ruff, mypy, GitHub Actions (CodeQL, pip-audit, Trivy, gitleaks), Docker Compose
 
 ```
 backend/
-  main.py           app factory: middleware, routers, static frontend
-  routers/          articles.py (public), auth.py (sign-in), team.py, admin.py (posts), taxonomy.py
+  main.py           app factory: middleware, routers, static files, error pages
+  routers/          site.py (public pages), articles.py (public JSON), auth.py (sign-in), team.py, admin.py (posts), taxonomy.py, media.py, panel.py
+  templates/        Jinja2 pages, macros and the drawings (illustrations/*.svg)
+  templating.py     the template environment, hashed asset URLs, the CSS bundle
   repository.py     queries: search, filters, pagination, slug uniqueness
   security.py       request authentication, CSRF and permission checks
   permissions.py    roles and what each may do
@@ -114,12 +120,13 @@ backend/
 panel/              the admin panel (Vite, React, TypeScript, Tiptap), built into panel/dist
   src/pages/        sign-in, dashboard, posts, editor, media, site, team, account
   src/editor/       the editor, its custom blocks and the media picker
-frontend/
-  index.html, article.html, home.js, article.js, app.js
-  illustrations.js  the drawings
-  style.css         the comic theme
+frontend/static/
+  css/              tokens, base, components, pages (bundled into one file)
+  js/site.js        reading progress, copy link, YouTube on click
+  fonts/            Inter and Rubik, cut down to Latin + Turkish (scripts/build_fonts.py)
 deploy/postgres/init-db.sh   database roles and grants
-scripts/load_test.py, backup.sh, restore.sh
+scripts/load_test.py, backup.sh, restore.sh, build_fonts.py
+lighthouserc.json    Lighthouse thresholds checked in CI
 tests/
 ```
 
@@ -226,7 +233,7 @@ The full API is documented at `/docs` while the server runs locally.
 
 **Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump` (and, with `BACKUP_MEDIA_DIR`, an archive of the uploaded images); `scripts/restore.sh` restores one into an empty database.
 
-**Tests:** `pytest` runs 297 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. `pytest -m e2e` runs 4 browser tests of the panel with Playwright (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
+**Tests:** `pytest` runs 327 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. `pytest -m e2e` runs 8 browser tests with Playwright: the site with JavaScript turned off, an axe accessibility scan of eight pages at desktop and phone sizes, and the panel (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, Lighthouse on mobile settings (performance ≥ 90, accessibility and best practices ≥ 95, SEO 100), the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
 
 ## Technical decisions
 
@@ -240,6 +247,8 @@ The full API is documented at `/docs` while the server runs locally.
 
 **2FA for everyone on the team.** A stolen password alone opens nothing: until an authenticator app is set up, a session can do nothing but set it up. Codes are accepted once, secrets are encrypted at rest, and recovery codes are stored hashed.
 
+**Server-rendered pages, no frontend build.** The first public site fetched JSON and built the page in the browser, which search engines and readers without JavaScript could not see. Pages are now rendered on the server from the same queries that guard visibility (`repository.is_public()`), so a draft cannot leak through a template. The old CDN scripts (GSAP, DOMPurify) and Google Fonts are gone; the content security policy allows scripts, fonts and images from the blog only.
+
 **A load test in CI.** An early version deadlocked at about 100 concurrent requests: sync endpoints held their database connection while waiting for a worker thread to serialize the response. Read endpoints now end their transaction before returning, and the CI load test fails on any error so the problem cannot come back silently.
 
 ## Known limitations
@@ -249,7 +258,9 @@ The full API is documented at `/docs` while the server runs locally.
 - Animated GIFs become still images (their first frame).
 - Someone who learns the password of an account that has not set up 2FA yet can set it up first. New accounts are asked to set it up right after accepting the invitation.
 
-Next up: see [PLAN.md](PLAN.md). H6 moves the public site to server-rendered pages with a more blog-like layout.
+- No dark mode yet; the colors are design tokens, so it is a CSS change when wanted.
+
+Next up: see [PLAN.md](PLAN.md). H7 adds anonymous likes and pre-moderated comments, H8 SEO (structured data, sitemap, RSS).
 
 ## License
 

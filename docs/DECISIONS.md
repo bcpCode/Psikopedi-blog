@@ -11,7 +11,15 @@ Each entry: the decision, why, and what was rejected. K-numbers refer to PLAN.md
 ## Architecture
 
 - **K1 — Keep FastAPI + SQLAlchemy 2.** Working, tested base. Rejected: Django rewrite.
-- **K2 — Public site server-rendered with Jinja2 (H6, not done yet).** SEO needs full HTML. Rejected: Next.js/Astro (second runtime).
+- **K2 — Public site server-rendered with Jinja2 (H6).** SEO needs full HTML; pages must work without JavaScript. Rejected: Next.js/Astro (second runtime).
+- **D13 — No bundler for the site (H6).** Four CSS files are joined and minified by the app at startup (name carries a content hash), one small JS file gets `?v=<hash>`; both are cached for a year. Rejected: Vite/esbuild for the site (a second build for ~30 KB of CSS and 3 KB of JS). **GSAP dropped**: the few animations are CSS transitions, off under `prefers-reduced-motion`. **DOMPurify dropped**: bodies are sanitized on the server.
+- **D14 — Fonts self-hosted, subset to Latin + Turkish** (Inter 400–700, Rubik 500–800, variable WOFF2, 25 + 31 KB). Both are preloaded and use `font-display: optional`: a font that arrives late is not swapped in (the swap reflowed the text, CLS 0.17 in CI on Linux, where the fallback is much wider). Rejected: Google Fonts (third-party request, CSP host).
+- **D15 — Turkish URLs**: `/yazi/`, `/kategori/`, `/etiket/`, `/yazar/`, `/ara`, `/arsiv`, `/rastgele`, `/onizleme/`, static pages at `/{slug}`; pagination `?sayfa=N`. Old `article.html?id=` links 301 to `/yazi/`.
+- **D16 — CSP keeps `style-src 'unsafe-inline'` for now.** Category colors come from the database and are set as `style="--cat: #…"`; values are checked by a DB constraint (`^#[0-9a-f]{6}$`). Scripts are `'self'` only. Nonces for styles are part of H9.
+- **D17 — gzip in the app, except `/api/`.** Pages and assets compress ~6× (home 43 → 6 KB). API responses hold CSRF tokens next to reflected input (BREACH), so they stay uncompressed; the reverse proxy (H10) may take over compression.
+- **D18 — Search snippets via `ts_headline` on the original text**, with a query built without `unaccent` (so Turkish letters typed by the reader are marked). Matches are delimited by private-use characters and turned into `<mark>` only after escaping. Words typed without Turkish letters still find posts (the search itself uses `unaccent`) but are not highlighted.
+- **Search and preview pages are `noindex`**; an author page exists only for team members with a published post (the rest of the team stays private).
+- **Dark mode not built** (optional in PLAN H6); tokens make it a CSS-only change later.
 - **K3 — PostgreSQL 17, Alembic, psycopg 3; SQLite dropped.** Concurrent writes, Turkish FTS, JSONB, roles. SQLite is only read by `import-sqlite`.
 - **Two DB roles** (`psikopedi_migrator` owns the schema, `psikopedi_app` DML only); `alembic_version` and `audit_log` writes revoked from non-owners (`backend/grants.py`). The app refuses to start if the schema is not at head; migrations run in a separate `migrate` step.
 - **K4 — Server-side sessions instead of JWT.** Revocable (logout, password change, suspension); HttpOnly `__Host-` cookie. JWT, PyJWT and the `ADMIN_*`/`JWT_*` env admin were removed in H2.
@@ -52,3 +60,5 @@ Each entry: the decision, why, and what was rejected. K-numbers refer to PLAN.md
 | react-router, TypeScript 7 | Dependency/tooling risk |
 | Render free plan | Disk wiped on deploy |
 | OG image from SVG illustration + title (H4) | Needs a native SVG renderer (cairo); moved to H8 |
+| Vite/esbuild for the public site, GSAP, DOMPurify, Google Fonts (H6) | Not needed with server rendering; see D13–D14 |
+| Covers from external https URLs (legacy `cover_image_url`) on the new site | `img-src 'self'`; legacy covers that are site paths still show, others fall back to the illustration |

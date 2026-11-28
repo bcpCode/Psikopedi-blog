@@ -386,32 +386,35 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 **Tasarım yönü:** Kalın çizgiler, sert gölgeler, pastel kategori renkleri ve karakterler kalır. Değişen şey hiyerarşi: içerik öne çıkar, dekor geri çekilir. Kartlarda çizgi ve gölge inceltilir; okuma alanında beyaz zemin ve rahat tipografi kullanılır.
 
 **Altyapı**
-- [ ] Jinja2 şablonları: `base.html` (header, footer, meta blokları), bileşen makroları (yazı kartı, kategori çipi, sayfalama, yazar kutusu, breadcrumb).
-- [ ] Tasarım belirteçleri (`tokens.css`): renk, boşluk, tipografi ölçeği, gölge. Mevcut `style.css` bileşenlere bölünür.
-- [ ] Fontlar kendi sunucumuzdan (WOFF2, yalnızca Latin + Türkçe karakter alt kümesi, `font-display: swap`, ana fontta preload).
-- [ ] JS ve CSS derlemesi (Vite ya da esbuild): hash'li dosya adları, `Cache-Control: immutable`. GSAP kendi sunucumuzdan; yalnızca gerçekten kullanılan animasyonlar, `prefers-reduced-motion`'a saygı.
-- [ ] İsteğe bağlı karanlık mod: sistem tercihine uyar, elle değiştirilebilir.
+- [x] Jinja2 şablonları: `base.html` (header, footer, meta blokları), bileşen makroları (yazı kartı, kategori çipi, sayfalama, yazar kutusu, breadcrumb).
+- [x] Tasarım belirteçleri (`tokens.css`): renk, boşluk, tipografi ölçeği, gölge. Mevcut `style.css` bileşenlere bölündü (`base`, `components`, `pages`).
+- [x] Fontlar kendi sunucumuzdan (WOFF2, yalnızca Latin + Türkçe karakter alt kümesi, `font-display: swap`, ana fontta preload). Inter 25 KB, Rubik 31 KB; `scripts/build_fonts.py` ile üretildi.
+- [x] JS ve CSS derlemesi: hash'li adresler, `Cache-Control: immutable`, gzip. Derleyici gerekmedi: CSS parçaları sunucuda tek dosyada birleşip küçültülüyor (adında içerik özeti), JS tek küçük dosya (`?v=` özeti). GSAP tamamen kalktı; birkaç animasyon CSS ile, `prefers-reduced-motion`'a saygılı (DECISIONS.md D13).
+- [ ] İsteğe bağlı karanlık mod: sistem tercihine uyar, elle değiştirilebilir. Yapılmadı; renkler belirteçlerde olduğu için sonradan eklemesi kolay. Müşteri isterse (PLAN §7 soru 6).
 
 **Sayfalar**
-- [ ] **Header:** logo; kategoriler menüsü (mobilde açılır menü); arama simgesi. Okur girişi olmadığı için hesap menüsü yok; ekip için giriş bağlantısı yalnızca footer'da küçük bir bağlantı olarak durur (ya da hiç görünmez, `/panel` adresinden girilir).
-- [ ] **Ana sayfa:** dev hero küçülür ve kısa bir karşılama bandına dönüşür. Altında: büyük öne çıkan yazı + 2–4 ikincil öne çıkan; "Son yazılar" listesi (sayfalamalı); yan sütunda (mobilde altta) "En çok okunanlar", "En çok beğenilenler", kategoriler; kategori şeridi; alt kısımda kısa "Hakkında".
-- [ ] **Yazı sayfası:** breadcrumb; kategori çipi; başlık; yazar (avatar, ad); yayın ve güncelleme tarihi; okuma süresi; kapak (yükseklik sınırlı, illüstrasyon küçültülmüş); 65–72 karakterlik satır genişliği ve 18–20 px gövde metni; içindekiler (uzun yazılarda; masaüstünde yapışkan yan sütun, mobilde katlanır); okuma ilerleme çubuğu; özel blokların stilleri; kaynakça (varsa); etiketler; beğeni butonu; paylaşım (WhatsApp, X, LinkedIn, bağlantı kopyala; izleyici betik yok, düz bağlantılar); yazar kutusu; önceki/sonraki yazı; benzer yazılar; yorumlar; sonda kısa not ("Bu yazı kişisel okumalara dayanır, bilgi amaçlıdır; profesyonel destek yerine geçmez").
-- [ ] **Kategori, etiket, yazar sayfaları:** başlık, açıklama, illüstrasyon ya da avatar, yazı listesi, sayfalama.
-- [ ] **Arama sayfası:** sonuç sayısı, vurgulu eşleşmeler (`ts_headline`), boş sonuçta öneriler.
-- [ ] **Arşiv sayfası:** yıllara ve aylara göre.
-- [ ] **Hata sayfaları:** 404 (illüstrasyonlu, arama kutusu ve popüler yazılarla), 429, 500.
-- [ ] **Footer:** kategoriler, sabit sayfalar, sosyal hesaplar, RSS, gizlilik bağlantısı, kısa bilgi notu.
-- [ ] Rastgele yazı: sunucuda `/rastgele` yönlendirmesi (100 yazı çekmeden).
+- [x] **Header:** logo; kategoriler menüsü (mobilde açılır menü); arama simgesi. Okur girişi olmadığı için hesap menüsü yok; ekip için giriş bağlantısı yalnızca footer'da küçük bir bağlantı olarak durur (ya da hiç görünmez, `/panel` adresinden girilir). Seçilen: görünmez. Kategoriler menüsü `<details>`: JavaScript olmadan da açılıyor.
+- [x] **Ana sayfa:** dev hero küçülür ve kısa bir karşılama bandına dönüşür. Altında: büyük öne çıkan yazı + 2–4 ikincil öne çıkan; "Son yazılar" listesi (sayfalamalı); yan sütunda (mobilde altta) "En çok okunanlar", "En çok beğenilenler", kategoriler; kategori şeridi; alt kısımda kısa "Hakkında". "En çok okunanlar" (okunma sayısı H8) ve "En çok beğenilenler" (beğeni H7) veri olunca eklenecek; şimdilik yan sütunda arama, kategoriler ve etiketler var.
+- [x] **Yazı sayfası:** breadcrumb; kategori çipi; başlık; yazar (avatar, ad); yayın ve güncelleme tarihi; okuma süresi; kapak (yükseklik sınırlı, illüstrasyon küçültülmüş); 65–72 karakterlik satır genişliği ve 18–20 px gövde metni; içindekiler (uzun yazılarda; masaüstünde yapışkan yan sütun, mobilde katlanır); okuma ilerleme çubuğu; özel blokların stilleri; kaynakça (varsa); etiketler; beğeni butonu; paylaşım (WhatsApp, X, LinkedIn, bağlantı kopyala; izleyici betik yok, düz bağlantılar); yazar kutusu; önceki/sonraki yazı; benzer yazılar; yorumlar; sonda kısa not ("Bu yazı kişisel okumalara dayanır, bilgi amaçlıdır; profesyonel destek yerine geçmez"). Beğeni butonu ve yorumlar H7'de. YouTube videoları tıklanınca yükleniyor (`youtube-nocookie.com`).
+- [x] **Kategori, etiket, yazar sayfaları:** başlık, açıklama, illüstrasyon ya da avatar, yazı listesi, sayfalama.
+- [x] **Arama sayfası:** sonuç sayısı, vurgulu eşleşmeler (`ts_headline`), boş sonuçta öneriler.
+- [x] **Arşiv sayfası:** yıllara ve aylara göre.
+- [x] **Hata sayfaları:** 404 (illüstrasyonlu, arama kutusu ve popüler yazılarla), 429, 500.
+- [x] **Footer:** kategoriler, sabit sayfalar (gizlilik dahil, panelde oluşturulunca), sosyal hesaplar, kısa bilgi notu. RSS bağlantısı RSS ile birlikte H8'de.
+- [x] Rastgele yazı: sunucuda `/rastgele` yönlendirmesi (100 yazı çekmeden).
 
 **Erişilebilirlik (WCAG 2.1 AA)**
-- [ ] Renk kontrastı (özellikle pastel zeminlerde metin), görünür odak, klavyeyle tam gezinme, anlamlı başlık sırası, form etiketleri ve hata mesajları, `aria-live` bildirimleri, mobilde 44 px dokunma hedefleri.
+- [x] Renk kontrastı (özellikle pastel zeminlerde metin), görünür odak, klavyeyle tam gezinme, anlamlı başlık sırası, form etiketleri ve hata mesajları, `aria-live` bildirimleri, mobilde 44 px dokunma hedefleri. axe (Playwright, masaüstü ve telefon, 8 sayfa) ciddi/kritik ihlal bulmuyor; Lighthouse erişilebilirlik 100.
 
 **Kabul kriterleri**
-- JavaScript kapalıyken bile tüm herkese açık sayfalar okunabiliyor ve gezilebiliyor (beğeni ve yorum gönderme hariç; bot koruması JavaScript gerektiriyor).
-- Lighthouse (mobil, staging): Performans ≥ 90, Erişilebilirlik ≥ 95, En İyi Uygulamalar ≥ 95, SEO = 100. Bu eşikler CI'da Lighthouse CI ile korunuyor.
-- Core Web Vitals hedefleri: LCP < 2,5 sn, CLS < 0,1, INP < 200 ms.
-- axe ile ciddi ya da kritik erişilebilirlik ihlali yok (Playwright testinde).
-- Müşteri yeni tasarımı onayladı (ekran görüntüleri ve staging bağlantısıyla).
+- [x] JavaScript kapalıyken bile tüm herkese açık sayfalar okunabiliyor ve gezilebiliyor (beğeni ve yorum gönderme hariç; bot koruması JavaScript gerektiriyor). Playwright testi JavaScript kapalı tarayıcıda ana sayfa → yazı → kategori → arama → menü yolunu geziyor.
+- [x] Lighthouse (mobil, staging): Performans ≥ 90, Erişilebilirlik ≥ 95, En İyi Uygulamalar ≥ 95, SEO = 100. Bu eşikler CI'da Lighthouse CI ile korunuyor (`lighthouse` işi, `lighthouserc.json`, 4 sayfa × 3 ölçüm). CI'da (PR #4): dört sayfada da 100 / 100 / 100 / 100. İlk çalışmada yazı sayfasında CLS 0,17 çıktı (geç gelen font metni kaydırıyordu); düzeltildi. Staging'de yeniden ölçülecek (H10).
+- [x] Core Web Vitals hedefleri: LCP < 2,5 sn, CLS < 0,1, INP < 200 ms. Laboratuvarda (Lighthouse CI, mobil): LCP 1,38 sn, CLS 0, TBT 0 ms (INP laboratuvarda ölçülmüyor; TBT 0 ve tek küçük betik onu düşük tutar). Gerçek kullanıcı verisi yayından sonra.
+- [x] axe ile ciddi ya da kritik erişilebilirlik ihlali yok (Playwright testinde): 8 sayfa, masaüstü ve telefon boyutunda; aynı testte hiçbir sayfa yatay kaydırma gerektirmiyor.
+- [ ] Müşteri yeni tasarımı onayladı (ekran görüntüleri ve staging bağlantısıyla). Ekran görüntüleri hazır (`docs/screenshots/`); staging H10'da.
+- [x] GitHub Actions'ta tüm işler yeşil (PR #4, 2026-11-28).
+
+**Bu hedefte yakalanan hatalar:** (1) Belgeler kapalıyken `/openapi.json` sabit sayfa yoluna düşüp 422 dönüyordu; site yollarındaki geçersiz adresler artık 404. (2) Kapak görseli kutusundan taşıyordu. (3) Panelin iki görselli e2e testi H5'ten beri zamanlamaya bağlıydı (KNOWN_ISSUES K17); düzeltildi. (4) CI'da Lighthouse: geç gelen font CLS 0,17 yapıyordu; fontlar artık önceden yükleniyor ve `font-display: optional`. (5) Site sayfaları HEAD isteğine 405 veriyordu (tarayıcı botları ve izleme araçları HEAD kullanır); artık 200. (6) Fotoğrafsız yazılarda kategori çizimi geniş ekranda kutudan taşıyordu.
 
 ---
 

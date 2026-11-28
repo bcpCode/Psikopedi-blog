@@ -15,7 +15,8 @@ Browser ──► FastAPI app (uvicorn, backend.main:create_app --factory)
             ├── /api/v1/auth/avatar avatar upload                       routers/media.py
             ├── /media/<id>/<file>  processed images from MEDIA_ROOT    routers/media.py
             ├── /panel/...          built admin SPA (panel/dist)         routers/panel.py
-            └── /                   static public site (frontend/)      StaticFiles mount
+            ├── /static/...         CSS bundle, JS, fonts (frontend/static)  templating.py
+            └── / and the rest      server-rendered public site (Jinja2)  routers/site.py
                  │
                  ├── PostgreSQL 17  (two roles: migrator owns schema, app does DML only)
                  └── Redis 7        (rate limits, 2FA login tickets; no persistence)
@@ -24,13 +25,33 @@ Worker (python -m backend.worker) ── PostgreSQL   publishes scheduled posts 
 
 Compose services (`compose.yaml`): `db`, `redis`, `migrate` (one-shot: `alembic upgrade head` + `cli seed --if-empty`), `web`, `worker`. Volumes: `pgdata`, `media`. Local-only default passwords live in `compose.yaml`; deployed environments must override them (not built yet: H10).
 
-The public site (`frontend/`) is still the original client-rendered HTML+JS (`article.html?id=<slug>`), loading GSAP, DOMPurify and Google Fonts from CDNs. H6 replaces it with server-rendered Jinja2 pages. The public API keeps the old field names (`summary`, `content`, `date`, `image_url`, `category`) so this frontend keeps working.
+## Public site (H6)
+
+Server-rendered with Jinja2; every page is complete HTML and works without JavaScript. Nothing is loaded from other hosts (fonts, script and images are on this origin).
+
+| URL | Handler (`routers/site.py`) | Template |
+|---|---|---|
+| `/`, `/?sayfa=N` | `home` (page 1: welcome, categories, featured, 9 latest, sidebar; later pages: 12 each) | `home.html`, `latest.html` |
+| `/yazi/{slug}` | `post_page`; numeric id or old slug → 301 to the current slug | `post.html` |
+| `/onizleme/{token}` | `preview_page`: any status, `noindex`, `no-store` | `post.html` (`preview=True`), `errors/preview.html` |
+| `/kategori/{slug}`, `/etiket/{slug}`, `/yazar/{username}` | listings, 12 per page (`?sayfa=`); authors only with a published post | `category.html`, `tag.html`, `author.html` |
+| `/ara?q=` | search; snippets from `ts_headline`, `noindex` | `search.html` |
+| `/arsiv`, `/rastgele` | archive by year/month; random published post (302, `no-store`) | `archive.html` |
+| `/article.html?id=…`, `/index.html` | old client-side URLs → 301 | — |
+| `/{slug}` | static pages from the panel (last route: a catch-all) | `page.html` |
+
+- `templating.py`: the Jinja environment (`make_templates`), `Assets` (hashed URLs: `/static/site.<hash>.css` for the CSS bundle, `?v=<hash>` for other files; `reload` in local/test re-reads files), `CachedStaticFiles` (immutable caching for versioned URLs), `illustration()` (inline SVG from `templates/illustrations/`), Turkish dates (UTC+3).
+- CSS: `frontend/static/css/{tokens,base,components,pages}.css`, joined and minified in that order at startup; `url(/static/…)` inside it is rewritten to the hashed URL (the preloaded font must be the same URL). JS: `frontend/static/js/site.js` (progress bar, copy link, YouTube on click, menu closing). Fonts: `frontend/static/fonts/*.woff2`, made with `scripts/build_fonts.py`.
+- Templates: `backend/templates/base.html` (head, header, footer), `macros.html` (`post_card`, `cover`, `chip`, `pagination`, `breadcrumb`, `search_form`, `icon`), pages, `errors/`. Post and page bodies are inserted with `|safe` (sanitized by nh3 when saved); everything else is auto-escaped.
+- Errors (`main.py`): 404/429 for site paths render `errors/*.html` (the 404 shows search and latest posts, loaded in a thread with its own session); 500 renders a static page without touching the database; `/api/`, `/panel`, `/media/`, `/static/` and docs keep plain/JSON errors. A validation error on any site route (bad slug, `?sayfa=abc`) is a 404.
+- `SiteGZipMiddleware` (`headers.py`) compresses everything except `/api/` (BREACH).
+- The public JSON API (`routers/articles.py`) still exists with the old field names; nothing in the site uses it any more.
 
 ## Backend modules (`backend/`)
 
 | Module | Responsibility | Key names |
 |---|---|---|
-| `main.py` | App factory; middleware (Origin check, security headers); Redis client; mounts routers and static files; Redis errors → 503 | `create_app`, `make_redis` |
+| `main.py` | App factory; middleware (gzip, Origin check, security headers); Redis client; routers, `/static`, CSS bundle route; HTML error pages for the site, Redis errors → 503 | `create_app`, `make_redis` |
 | `config.py` | Pydantic settings, fail-fast validation; deployed envs require https, Secure cookie, SMTP, non-"local" `SECRET_KEY`, HSTS in production | `Settings`, `get_settings`, `normalize_database_url` |
 | `database.py` | Engine (pool 20+30, connect timeout 10 s), sessions, `get_db`, startup check that schema is at Alembic head | `make_engine`, `ensure_schema_is_current`, `get_db`, `alembic_config` |
 | `models.py` | All ORM models (see Data model) | `User`, `UserSession`, `EmailToken`, `RecoveryCode`, `AuditLog`, `Category`, `Tag`, `Post`, `PostSource`, `PostRevision`, `SlugRedirect`, `Page`, `SiteSetting`, `Media` |
@@ -47,7 +68,8 @@ The public site (`frontend/`) is still the original client-rendered HTML+JS (`ar
 | `content.py` | Editor JSON → HTML (every text escaped), nh3 sanitizer with an `attribute_filter` that only allows site-path images, TOC, plain text | `render_document`, `render_html`, `sanitize_html`, `ContentError`, `SIZE_HINTS` |
 | `publishing.py` | Workflow state machine; scheduled publishing with an advisory lock | `TRANSITIONS`, `apply`, `publish_due`, `can_edit_content` |
 | `posts.py` | Saving posts: render, revisions (10-minute merge window per editor), slugs + redirects, tags, sources, cover | `create`, `update`, `change_slug`, `restore_revision`, `PostError` |
-| `repository.py` | Queries. **`is_public()` is the single rule for reader visibility** | `is_public`, `published`, `list_public`, `featured`, `public_post`, `related`, `editable_post`, `unique_slug` |
+| `repository.py` | Queries. **`is_public()` is the single rule for reader visibility** | `is_public`, `published`, `list_public`, `featured`, `public_post`, `related`, `search_snippets`, `adjacent`, `archive`, `random_slug`, `public_author`, `editable_post`, `unique_slug` |
+| `templating.py` | Jinja environment, hashed static URLs, CSS bundle, template helpers | `make_templates`, `Assets`, `CachedStaticFiles`, `illustration`, `date_tr`, `minify_css` |
 | `checklist.py` | Publishing checklist; errors block publish/schedule in `routers/admin.py` | `run`, `blocking` |
 | `images.py` | Upload validation (magic bytes, single decoder, pixel limits) and re-encoding to variants | `process_image`, `process_avatar`, `social_crop`, `ImageRejected` |
 | `media.py` | Store uploads (dedupe by sha256), describe images, resolver for the renderer, usage lookup | `store_upload`, `ref`, `resolver`, `usage`, `refresh_social_crop` |
@@ -58,7 +80,7 @@ The public site (`frontend/`) is still the original client-rendered HTML+JS (`ar
 | `cli.py` | `create-admin`, `revoke-sessions`, `seed`, `import-sqlite`, `rerender` | `main` |
 | `sqlite_import.py` | One-off import from the pre-PostgreSQL SQLite file, keeping ids | `import_sqlite` |
 | `worker.py` | Loop: `publish_due` every 30 s, heartbeat file for the health check | `run_once`, `main` |
-| `headers.py` | CSP and security headers; Origin/Sec-Fetch-Site check for unsafe `/api/` requests | `SecurityHeadersMiddleware`, `OriginCheckMiddleware` |
+| `headers.py` | CSP and security headers; Origin/Sec-Fetch-Site check for unsafe `/api/` requests; gzip except the API | `SecurityHeadersMiddleware`, `OriginCheckMiddleware`, `SiteGZipMiddleware` |
 
 Migrations: `backend/migrations/versions/` 0001 (articles + extensions), 0002 (team accounts), 0003 (content model; copies `articles` → `posts`, data steps in `backend/migrations/content_0003.py`; defines SQL functions `immutable_unaccent` and `search_query`), 0004 (media, covers, avatars). `env.py` re-locks `alembic_version` after every run.
 
@@ -79,7 +101,7 @@ Not yet in the schema (planned): `likes`, `comments` (H7), view counts (H8).
 - Sessions: `__Host-psikopedi_session` cookie (HttpOnly, Secure, SameSite=Lax); `psikopedi_session` when `SESSION_COOKIE_SECURE=false` (local http only). Login revokes any planted session. 2FA required for every account; a session without 2FA can only set it up (`mfa_setup_required`).
 - CSRF: `X-CSRF-Token` = HMAC of the session token, required on unsafe methods with a session. Plus Origin check for all unsafe `/api/` requests (blocks login CSRF).
 - Rate limits in Redis; Redis down → 503 (fail closed).
-- Headers: CSP; public pages `frame-ancestors 'self'` + `X-Frame-Options: SAMEORIGIN` (needed by the panel preview iframe); `/panel`, `/api/`, docs: `'none'` + `DENY`. `/media` responses: `default-src 'none'; sandbox`, immutable cache.
+- Headers: CSP (site: `script-src 'self'`, `img-src 'self' data:`, `font-src 'self'`, `frame-src 'self' https://www.youtube-nocookie.com`; inline styles still allowed for category colors until H9 nonces); public pages `frame-ancestors 'self'` + `X-Frame-Options: SAMEORIGIN` (needed by the panel preview iframe); `/panel`, `/api/`, docs: `'none'` + `DENY`. `/media` responses: `default-src 'none'; sandbox`, immutable cache.
 - Content: server-side rendering of editor JSON + nh3; images only from this site.
 
 ## Admin panel (`panel/`)
@@ -106,5 +128,6 @@ The editor's node names/attributes must match `backend/content.py` (`_Renderer.n
 
 - `tests/` (pytest, real PostgreSQL + Redis). Per-test isolation: `TRUNCATE` all tables + `insert_default_categories` + Redis `FLUSHDB` (db 15). Session start migrates `base → head`.
 - Key fixtures (`tests/conftest.py`): `make_client(seed=True, **settings)`, `make_member(role, totp=, status=)`, `sign_in(client, member)`, `totp_code(secret)` (never reuses a code), `publishable(**fields)`.
-- `tests/e2e/test_panel.py`: Playwright (sync API, headless Chromium) against uvicorn on a free port; marked `e2e`, excluded by default (`pyproject.toml` addopts `-m 'not e2e'`).
-- CI (`.github/workflows/ci.yml`): `lint`, `test` (3.11/3.12/3.13), `panel`, `e2e`, `load`, `docker` (compose smoke + Trivy), `secrets` (gitleaks); `codeql.yml`; `dependabot.yml` (pip, npm `/panel`, actions, docker). **None of this has run on GitHub yet** (see PROJECT_STATE.md).
+- `tests/test_site.py`: the public pages (rendering, visibility for every status, redirects, previews, errors, assets, CSP).
+- `tests/e2e/` (fixtures in `conftest.py`): `test_panel.py` and `test_site.py` (no-JavaScript navigation, axe on 8 pages × desktop/phone, no sideways scrolling, reading conveniences). Playwright (sync API, headless Chromium) against uvicorn on a free port; marked `e2e`, excluded by default (`pyproject.toml` addopts `-m 'not e2e'`).
+- CI (`.github/workflows/ci.yml`): `lint`, `test` (3.11/3.12/3.13), `panel`, `e2e`, `lighthouse` (mobile, thresholds in `lighthouserc.json`), `load` (now also `/` and a post page), `docker` (compose smoke + Trivy), `secrets` (gitleaks); `codeql.yml`; `dependabot.yml` (pip, npm `/panel`, actions, docker).

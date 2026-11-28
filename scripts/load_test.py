@@ -18,7 +18,7 @@ import time
 
 import httpx
 
-PATHS = ["/api/articles", "/api/articles/stresle-basa-cikmanin-yollari", "/api/categories"]
+PATHS = ["/", "/yazi/stresle-basa-cikmanin-yollari", "/api/articles", "/api/articles/stresle-basa-cikmanin-yollari"]
 
 
 async def run(base: str, concurrency: int, total: int) -> int:

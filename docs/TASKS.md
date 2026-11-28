@@ -22,7 +22,11 @@ In `backend/routers/admin.py::restore_revision`, catch `posts.PostError` like `u
 
 **Done when:** a test reproduces the scenario in K1 and gets 422 with a readable message; the full suite is green.
 
-## T3 — H6: server-rendered public site and a more blog-like UI
+## T3 — H6: server-rendered public site and a more blog-like UI — done locally 2026-11-28 (branch `h6/site`)
+
+PR #4 is green; Lighthouse CI scored 100 in every category on all 4 pages (LCP 1.38 s, CLS 0). Open: client approval of the design (screenshots in `docs/screenshots/`); dark mode only if the client wants it.
+
+### Original task
 
 Follow PLAN.md H6. Concrete starting points:
 
@@ -41,6 +45,9 @@ PLAN.md §7 questions 1–9 are unanswered (domain, hosting budget, team size, m
 
 ## T5 — Smaller follow-ups
 
+- K17: find why the first click on a freshly inserted image does not select it in the editor (panel UX).
+- Add U+203A and other punctuation to the font subset if the content needs them (`scripts/build_fonts.py`).
+
 - Decide K4 (re-check the checklist when the worker publishes).
 - Click through the panel screens not covered by e2e (PROJECT_STATE.md "Unverified") and add e2e tests for the important ones (team invite, media focal point, featured order, revisions restore).
 - Consider lazy-loading the editor chunk (panel bundle 264 KB gzip).
@@ -49,3 +56,7 @@ PLAN.md §7 questions 1–9 are unanswered (domain, hosting budget, team size, m
 ## Later goals
 
 H7 (anonymous likes, pre-moderated comments, moderation screen in the panel), H8 (SEO: meta, JSON-LD, sitemap, RSS, robots.txt, OG images for posts without a cover), H9 (ASVS L2 review, strict CSP with nonces, ZAP, privacy page), H10 (hosting, Caddy, staging, backups off-site, monitoring, S3 if chosen), H11 (Turkish user guide, training, handover). Acceptance criteria: PLAN.md.
+
+## Next goal: H7 (likes and comments)
+
+Start from PLAN.md H7. The post page has room for the like button and comments (`post.html`, after the share block); the panel dashboard and a moderation screen need the comment queue. Keep the site usable without JavaScript: reading works, posting a like or comment needs the bot check.

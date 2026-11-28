@@ -50,3 +50,4 @@ media/
 # Admin panel build (panel/)
 panel/node_modules/
 panel/dist/
+.lighthouseci/

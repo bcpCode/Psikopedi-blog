@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}#{{ tag.name }}{% if pager.page > 1 %}, sayfa {{ pager.page }}{% endif %} | {{ identity.title }}{% endblock %}
+{% block description %}{{ tag.name }} etiketli yazılar.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ base_url }}{{ pager.url(pager.page) }}">{% endblock %}
+
+{% block content %}
+<div class="container">
+  <header class="page-header">
+    {{ ui.breadcrumb([("#" ~ tag.name, None)]) }}
+    <p class="eyebrow">Etiket</p>
+    <h1>#{{ tag.name }}</h1>
+    <p class="meta">{{ pager.total }} yazı</p>
+  </header>
+  {{ ui.post_grid(posts, heading="h2") }}
+  {{ ui.pagination(pager) }}
+</div>
+{% endblock %}

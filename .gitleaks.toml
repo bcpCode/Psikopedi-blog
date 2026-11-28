@@ -9,4 +9,5 @@ regexes = [
     '''local-(app|migrator|superuser)-password''',
     '''local-development-secret-key-do-not-deploy''',
     '''ci-load-test-secret-key-that-is-long-enough''',
+    '''ci-lighthouse-secret-key-that-is-long-enough''',
 ]

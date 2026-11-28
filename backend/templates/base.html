@@ -1,0 +1,126 @@
+{% import "macros.html" as ui with context %}
+{% set identity = site.identity if site else {"title": "Psikopedi", "tagline": "", "description": ""} %}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ identity.title }}{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ identity.description }}{% endblock %}">
+  {% if robots %}
+  <meta name="robots" content="{{ robots }}">
+  {% endif %}
+  {% block canonical %}{% endblock %}
+  <link rel="preload" href="{{ asset('fonts/rubik-var.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ asset('fonts/inter-var.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ css_url() }}">
+  <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+  <meta name="theme-color" content="#fff8ec">
+  <script type="module" src="{{ asset('js/site.js') }}"></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#icerik">İçeriğe geç</a>
+  {% if site and site.announcement.active and site.announcement.text %}
+  <div class="announcement">
+    <div class="container">
+      {% if site.announcement.link %}
+      <a href="{{ site.announcement.link }}">{{ site.announcement.text }}</a>
+      {% else %}
+      {{ site.announcement.text }}
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <header class="site-header">
+    <div class="container header-row">
+      <a href="/" class="brand">
+        <span class="brand-mark">{{ illustration('brand') }}</span>
+        <span class="brand-text">
+          {% if identity.title == "Psikopedi" %}
+          <span class="brand-name">Psiko<span>pedi</span></span>
+          {% else %}
+          <span class="brand-name">{{ identity.title }}</span>
+          {% endif %}
+          {% if identity.tagline %}<span class="brand-tagline">{{ identity.tagline }}</span>{% endif %}
+        </span>
+      </a>
+      <nav class="site-nav" aria-label="Ana menü">
+        <details class="menu" data-menu>
+          <summary><span class="wide-only">Kategoriler</span><span class="narrow-only">Menü</span>{{ ui.icon('chevron') }}</summary>
+          <div class="menu-panel">
+            <ul class="menu-list">
+              {% for category, count in categories %}
+              <li><a href="/kategori/{{ category.slug }}"><span class="dot" style="--cat: {{ category.color }}"></span>{{ category.name }}</a></li>
+              {% endfor %}
+            </ul>
+            <ul class="menu-list narrow-only">
+              <li><a href="/arsiv">Arşiv</a></li>
+              {% for link in (site.menu.links if site else []) %}
+              <li><a href="{{ link.url }}">{{ link.label }}</a></li>
+              {% endfor %}
+            </ul>
+          </div>
+        </details>
+        <a class="nav-link wide-only" href="/arsiv">Arşiv</a>
+        {% for link in (site.menu.links if site else []) %}
+        <a class="nav-link wide-only" href="{{ link.url }}">{{ link.label }}</a>
+        {% endfor %}
+        <a class="nav-link icon-link" href="/ara" aria-label="Yazılarda ara">{{ ui.icon('search') }}</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="icerik" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-about">
+        <a href="/" class="brand brand-small">
+          <span class="brand-mark">{{ illustration('brand') }}</span>
+          <span class="brand-name">{{ identity.title }}</span>
+        </a>
+        {% if identity.description %}<p>{{ identity.description }}</p>{% endif %}
+        <p class="footer-note">Yazılar kişisel okumalara dayanır ve bilgi amaçlıdır; profesyonel destek yerine geçmez.</p>
+      </div>
+      {% if categories %}
+      <nav aria-label="Kategoriler">
+        <h2 class="footer-title">Kategoriler</h2>
+        <ul>
+          {% for category, count in categories %}
+          <li><a href="/kategori/{{ category.slug }}">{{ category.name }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+      {% endif %}
+      <nav aria-label="Site">
+        <h2 class="footer-title">Site</h2>
+        <ul>
+          <li><a href="/arsiv">Arşiv</a></li>
+          <li><a href="/ara">Arama</a></li>
+          {% for slug, title in static_pages %}
+          <li><a href="/{{ slug }}">{{ title }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+      {% set social = site.social if site else {} %}
+      {% if social and social.values()|select|list %}
+      <nav aria-label="Sosyal medya">
+        <h2 class="footer-title">Takip et</h2>
+        <ul>
+          {% for key, label in [("instagram", "Instagram"), ("x", "X"), ("youtube", "YouTube"), ("linkedin", "LinkedIn"), ("spotify", "Spotify")] %}
+          {% if social[key] %}<li><a href="{{ social[key] }}" rel="me noopener">{{ label }}</a></li>{% endif %}
+          {% endfor %}
+        </ul>
+      </nav>
+      {% endif %}
+    </div>
+    <div class="container footer-bottom">
+      <p>&copy; {{ current_year() }} {{ identity.title }}. Çizimler bu blog için hazırlanmıştır.</p>
+    </div>
+  </footer>
+</body>
+</html>

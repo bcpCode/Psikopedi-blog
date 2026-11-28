@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Arşiv | {{ identity.title }}{% endblock %}
+{% block description %}{{ identity.title }} yazılarının yıllara ve aylara göre listesi.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ base_url }}/arsiv">{% endblock %}
+
+{% block content %}
+<div class="container narrow-wide">
+  <header class="page-header">
+    {{ ui.breadcrumb([("Arşiv", None)]) }}
+    <h1>Arşiv</h1>
+    <p class="lead">Bütün yazılar, en yeniden en eskiye.</p>
+  </header>
+  {% if years %}
+  {% if years|length > 1 %}
+  <nav class="archive-years" aria-label="Yıllar">
+    <ul class="tag-list" role="list">
+      {% for year in years %}<li><a class="tag" href="#yil-{{ year.year }}">{{ year.year }}</a></li>{% endfor %}
+    </ul>
+  </nav>
+  {% endif %}
+  {% for year in years %}
+  <section class="archive-year" aria-labelledby="yil-{{ year.year }}">
+    <h2 id="yil-{{ year.year }}">{{ year.year }}</h2>
+    {% for month in year.months %}
+    <h3>{{ month.name }} <span class="side-count">{{ month.posts|length }}</span></h3>
+    <ul class="archive-list" role="list">
+      {% for item in month.posts %}
+      <li><time datetime="{{ item.date|iso_date }}">{{ item.date.day }}</time> <a href="/yazi/{{ item.slug }}">{{ item.title }}</a></li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  {% else %}
+  <p class="empty">Henüz yayımlanmış bir yazı yok.</p>
+  {% endif %}
+</div>
+{% endblock %}
