@@ -19,11 +19,13 @@ COPY alembic.ini .
 COPY backend ./backend
 COPY frontend ./frontend
 
-# Run as an unprivileged user. The app keeps no state on disk: data lives in PostgreSQL.
-RUN useradd --create-home --uid 10001 appuser
+# Run as an unprivileged user. Data lives in PostgreSQL; processed images in
+# /app/media, a volume (the only directory the app writes to).
+RUN useradd --create-home --uid 10001 appuser && mkdir -p /app/media && chown appuser /app/media
 USER appuser
 
-ENV PORT=8000
+ENV PORT=8000 \
+    MEDIA_ROOT=/app/media
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request,os; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/api/health')"

@@ -17,7 +17,8 @@ from .database import ensure_schema_is_current, make_engine, make_session_factor
 from .headers import OriginCheckMiddleware, SecurityHeadersMiddleware
 from .mail import Mailer
 from .ratelimit import RateLimiter
-from .routers import admin, articles, auth, taxonomy, team
+from .routers import admin, articles, auth, media, taxonomy, team
+from .storage import LocalStorage
 
 log = logging.getLogger("psikopedi")
 
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.get_db = session_dependency(session_factory)
     app.state.limiter = RateLimiter(redis_client, settings.secret_key)
     app.state.mailer = Mailer(settings)
+    app.state.storage = LocalStorage(settings.media_root)
     app.dependency_overrides[get_settings] = lambda: settings
 
     @app.exception_handler(redis.RedisError)
@@ -74,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(team.router)
     app.include_router(admin.router)
     app.include_router(taxonomy.router)
+    app.include_router(media.router)
 
     frontend_path = BASE_DIR / "frontend"
     if frontend_path.exists():

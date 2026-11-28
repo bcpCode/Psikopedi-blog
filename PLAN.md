@@ -152,7 +152,7 @@ erDiagram
 | `post_revisions` | `post_id`, `editor_id`, `title`, `content_json`, `created_at` | Her kayıtta (otomatik kayıt dahil, birleştirerek) sürüm; geri alma. |
 | `post_sources` | `post_id`, `position`, `citation`, `url` | İsteğe bağlı kaynakça ("Okuduklarım"); yazar isterse doldurur. |
 | `slug_redirects` | `old_slug` (benzersiz), `post_id` | Slug değişince eski URL 301 ile yönlenir. |
-| `media` | `uploader_id`, `storage_key`, `mime`, `width`, `height`, `bytes`, `sha256`, `alt`, `caption`, `credit`, `focal_x`, `focal_y`, `variants` (JSONB) | Aynı dosya iki kez yüklenmez (`sha256`). |
+| `media` | `id` (UUID), `kind` (`image` · `avatar`), `uploader_id`, `name`, `original_filename`, `width`, `height`, `bytes`, `sha256`, `has_alpha`, `alt`, `caption`, `credit`, `focal_x`, `focal_y`, `variants` (JSONB: her dosyanın anahtarı, boyutu, türü) | Aynı dosya iki kez yüklenmez (`kind` + `sha256` benzersiz). |
 | `likes` | birincil anahtar (`post_id`, `visitor_hash`), `created_at` | `visitor_hash`: tarayıcıda üretilen rastgele bir kimliğin SHA-256'sı. Kişiyle ilişkilendirilemez; tarayıcı başına bir beğeni sağlar. |
 | `comments` | `post_id`, `parent_id` (tek seviye yanıt), `author_name` (takma ad), `body`, `is_staff_reply`, `status` (`pending` · `approved` · `rejected` · `spam`), `moderated_by`, `moderated_at`, `created_at` | E-posta ve IP saklanmaz. Gövde düz metin; sunucuda kaçışlanır, bağlantılar `rel="nofollow ugc"`. Ekip yanıtları yazarın profiline bağlanır. |
 | `pages` | `slug`, `title`, `content_json`, `content_html`, `updated_at` | Hakkında, İletişim, Gizlilik, Yorum kuralları panelden düzenlenir. |
@@ -314,19 +314,25 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 
 **Amaç:** Yazarın görselleri güvenle yükleyip yeniden kullanabilmesi; okura hızlı ve doğru boyutta görsel sunmak.
 
-- [ ] Yükleme uç noktası: en fazla 10 MB; içerik türü dosya imzasından (magic bytes) belirlenir, uzantıya güvenilmez. İzinli türler: JPEG, PNG, WebP, GIF (animasyonsuz kare alınır). SVG reddedilir.
-- [ ] Pillow ile açılıp yeniden kodlanır: EXIF/GPS ve tüm meta veri silinir, renk profili sRGB'ye çevrilir, piksel sayısı sınırlanır (decompression bomb koruması).
-- [ ] Varyantlar: 480, 960, 1600 px genişlikte WebP + orijinal oranında JPEG yedeği. İşçide asenkron üretilir; hazır olana kadar panelde "işleniyor".
-- [ ] Depolama soyutlaması: `LocalStorage` (geliştirme) ve `S3Storage` (üretim). Dosya adları rastgele; kullanıcı dosya adı kullanılmaz. Medya ayrı bir yoldan (`/media/...`) ve `Content-Disposition`/`nosniff` başlıklarıyla sunulur.
-- [ ] Medya kütüphanesi: ızgara görünüm, arama, filtre (yükleyen, tarih, kullanılmayanlar), alt metin/altyazı/kaynak düzenleme, odak noktası seçimi (kırpmalar bu noktaya göre).
-- [ ] Alt metin, yayın kontrol listesinde zorunlu.
-- [ ] Kullanımda olan medya silinemez; önce hangi yazılarda geçtiği gösterilir.
-- [ ] Yazar avatarları: kare kırpma, 256 px, aynı güvenlik hattı.
-- [ ] Kapak görseli olmayan yazılar mevcut kategori illüstrasyonunu kullanmaya devam eder; Open Graph için illüstrasyon + başlıktan otomatik 1200×630 PNG üretilir.
+- [x] Yükleme (`POST /api/v1/admin/media`): en fazla 10 MB (`Content-Length` önceden de kontrol ediliyor), kişi başına saatte 60 yükleme. Tür dosyanın ilk baytlarından belirleniyor; dosya adına ve tarayıcının bildirdiği türe bakılmıyor. Pillow yalnızca o türün çözücüsüyle açıyor (başka bir biçim gizlice çözülemiyor). İzinli: JPEG, PNG, WebP, GIF (hareketli olanların ilk karesi). SVG, HTML, PDF, çalıştırılabilir dosya reddediliyor.
+- [x] Yeniden kodlama (`backend/images.py`): piksellerden yeni dosya üretiliyor. EXIF (kamera, GPS konumu), gömülü profiller ve dosya sonuna eklenmiş baytlar kalmıyor; kamera yönü uygulanıyor; renkler sRGB'ye çevriliyor. 40 megapiksel ve kenar başına 12.000 piksel sınırı, pikseller çözülmeden kontrol ediliyor (decompression bomb).
+- [x] Varyantlar: 480, 960, 1600 px WebP (asla büyütülmüyor), saydam görsellerde PNG, diğerlerinde JPEG yedeği ve odak noktasına göre kırpılmış 1200×630 sosyal önizleme. **Plandan sapma:** işleme işçide değil, yükleme isteğinin içinde yapılıyor: 4000×3000 bir fotoğraf ~1 saniye sürüyor ve sınırlar işlemi sınırlı tutuyor. Böylece "işleniyor" durumu ve iş kuyruğu gerekmedi.
+- [x] Depolama (`backend/storage.py`): yerel disk (Compose'da `media` volume'ü). Adresler `/<rastgele id>/<dosya-adı>-<boyut>.webp`: rastgele kısım tahmin edilemez, okunabilir kısım görsel aramasına yardım eder. Anahtar deseni sıkı; dizin dışına çıkış testli. **S3 uyumlu depolama** barındırma kararıyla birlikte H10'a kaldı; arayüz küçük, değiştirmesi kolay.
+- [x] Sunum (`/media/...`): `Cache-Control: immutable` (dosya adları hiç değişmiyor), `Content-Security-Policy: default-src 'none'; sandbox`, `nosniff`, `Cross-Origin-Resource-Policy: same-site`. Üretimde Caddy doğrudan sunacak (H10).
+- [x] Medya kütüphanesi API'si: listeleme, arama (alt metin, altyazı, dosya adı), "benim yüklediklerim", "kullanılmayanlar" filtresi; alt metin/altyazı/kaynak/odak noktası düzenleme (odak noktası değişince sosyal önizleme yeniden kırpılıyor). Kütüphane ekip içinde ortak; düzenleme ve silme yükleyene ve editöre açık. Aynı dosya ikinci kez yüklenirse ilk kayıt dönüyor. Izgara görünümü H5'te.
+- [ ] Alt metin, yayın kontrol listesinde zorunlu: kontrol listesi H5'te.
+- [x] Kullanımdaki görsel silinemiyor (409 ve nerede kullanıldığının listesi): kapak, yazı metni (çöp kutusundakiler dahil), sabit sayfa ve avatar. `GET /api/v1/admin/media/{id}/usage` aynı listeyi veriyor. Silinen görselin dosyaları da siliniyor.
+- [x] Yazıda görsel: editör düğümü `mediaId` taşıyor; sunucu bunu `<picture>` (WebP `srcset` + `sizes`, JPEG/PNG yedeği, `width`/`height`, `loading="lazy"`, `decoding="async"`) olarak üretiyor. Alt metin ve altyazı verilmezse görselin kütüphanedeki bilgisi kullanılıyor. **Başka sitelerden görsel artık kabul edilmiyor:** editörde hata, doğrudan gelen HTML'de temizleyici siliyor (okurlar üçüncü taraf görsellerle izlenemesin; H9'da CSP `img-src 'self'` olabilsin).
+- [x] Kapak kütüphaneden (`cover_media_id`); yazıya özel kapak alt metni, boşsa görselin alt metni. Herkese açık API kapağı `cover` nesnesiyle (srcset, boyutlar, sosyal önizleme, odak noktası) veriyor; eski `image_url` alanı korunuyor.
+- [x] Avatarlar (`PUT/DELETE /api/v1/auth/avatar`): 256×256 kare (yüz için biraz yukarıdan kırpılıyor), aynı güvenlik hattı; kütüphanede görünmüyor; yenisi gelince eskisinin dosyaları siliniyor. Yazar bilgisinde `avatar` adresi var.
+- [ ] Kapak görseli olmayan yazılar için illüstrasyon + başlıktan otomatik Open Graph görseli: SVG'yi PNG'ye çevirmek ek bir yerel kütüphane gerektiriyor; SEO hedefiyle birlikte H8'de. Kapak görseli olan yazıların sosyal önizlemesi hazır.
+- [x] Yedekleme: `scripts/backup.sh`, `BACKUP_MEDIA_DIR` verilirse görselleri de şifreli arşivliyor.
 
 **Kabul kriterleri**
-- `.jpg` uzantılı bir HTML/SVG dosyası, EXIF'li bir fotoğraf ve 20.000×20.000 piksellik bir PNG ile yapılan testler: ilki reddediliyor, ikincisinin çıktısında EXIF yok, üçüncüsü reddediliyor.
-- Yazı sayfasındaki görseller `srcset`/`sizes`, `width`/`height` ve `loading="lazy"` ile geliyor (LCP görseli hariç; o `fetchpriority="high"`).
+- [x] `.jpg` uzantılı HTML ve SVG dosyası reddediliyor; EXIF'li (GPS'li) fotoğrafın hiçbir çıktısında EXIF ya da kamera bilgisi yok; 20.000×20.000 piksellik PNG (başlığı büyük, dosyası küçük) reddediliyor. Ayrıca yarım dosya, PDF, çalıştırılabilir dosya ve 10 MB üstü dosya da testli.
+- [x] Yazı içindeki görseller `srcset`/`sizes`, `width`/`height`, `loading="lazy"` ile geliyor (test ve tarayıcıda: tarayıcı WebP'yi seçiyor). Kapağın `fetchpriority="high"` ile gelmesi sayfa şablonunun işi; sunucu tarafı render ile H6'da.
+- [x] 274 test, mypy, Ruff, pip-audit temiz; gerçek yığında H3 verisinin üzerine göç sorunsuz uygulandı; uçtan uca yükleme, kapak, yazı içi görsel ve silme koruması çalışıyor.
+- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
 
 ---
 

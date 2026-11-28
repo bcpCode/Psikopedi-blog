@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from .. import audit, posts, repository
 from ..content import ContentError, render_document, render_html
 from ..database import get_db
+from ..media import resolver
 from ..models import Category, Page, Post, SiteSetting, Tag, post_tags
 from ..permissions import Perm
 from ..post_schemas import AdminPageOut, CategoryIn, CategoryOut, CategoryPatch, PageIn, ShortSlug, TagIn, TagWithCount
@@ -160,7 +161,7 @@ def save_page(slug: ShortSlug, payload: PageIn, auth: Auth = Depends(taxonomy), 
     """Create or replace a static page (hakkinda, iletisim, gizlilik, yorum-kurallari...)."""
     try:
         rendered = (
-            render_document(payload.content_json)
+            render_document(payload.content_json, media=resolver(db))
             if payload.content_json is not None
             else render_html(payload.content_html or "")
         )

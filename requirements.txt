@@ -10,3 +10,5 @@ pyotp>=2.9,<3
 redis>=5.0,<9
 cryptography>=43
 nh3>=0.2.18,<1
+pillow>=11,<14
+python-multipart>=0.0.18,<1

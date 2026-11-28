@@ -3,7 +3,7 @@
 A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style frontend. Readers browse short articles by category; a small team writes them through an API protected by sessions and two-factor sign-in.
 
 [![CI](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml/badge.svg)](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-242%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-274%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SQLAlchemy%202-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
@@ -12,7 +12,7 @@ A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style f
 
 ![Filtering by category, searching and opening an article](docs/screenshots/demo-desktop.gif)
 
-> **Status:** being turned into a production blog. The goal-based roadmap is in [PLAN.md](PLAN.md) (Turkish). Done so far: H1, a real PostgreSQL database with migrations; H2, team accounts with two-factor login; H3, drafts, review, scheduling and the content pipeline.
+> **Status:** being turned into a production blog. The goal-based roadmap is in [PLAN.md](PLAN.md) (Turkish). Done so far: H1, a real PostgreSQL database with migrations; H2, team accounts with two-factor login; H3, drafts, review, scheduling and the content pipeline; H4, image uploads and the media library.
 
 ## Why I built this
 
@@ -27,6 +27,8 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 - Keeps every saved version of a post, which can be restored; refuses an edit based on an outdated version (409); keeps old addresses working with a 301 after a slug change
 - Renders the editor's JSON on the server and passes all article HTML through an allow-list sanitizer (nh3): aligned and sized images with captions, galleries, callouts, tables, click-to-load YouTube
 - Lets editors choose and order the featured posts for the home page; deleted posts go to a trash and can be restored
+- Accepts image uploads only after re-encoding them from pixels: the format is read from the file's bytes, camera data and GPS position are dropped, oversized and crafted files are refused. Each image gets 480/960/1600 px WebP, a JPEG or PNG fallback and a 1200x630 social preview cut around a chosen focal point
+- Keeps a shared media library with alt text, captions and credits; an image still shown by a post, page or avatar cannot be deleted; articles show library images as responsive `<picture>` elements and never load images from other sites
 - Signs the site team in with an Argon2id password and a required authenticator-app code (TOTP), with one-time recovery codes; readers need no account
 - Keeps sessions on the server, in an HttpOnly `__Host-` cookie, so they can be listed and ended (logout, "sign out everywhere", password change, suspension)
 - Brings new team members in by e-mailed invitation; there is no public sign-up. Password resets use single-use links that do not reveal whether an address exists
@@ -95,6 +97,9 @@ backend/
   posts.py          saving posts: revisions, slugs, tags, sources
   worker.py         background worker (scheduled posts)
   site_settings.py  shapes of the site-wide settings
+  images.py         checking and re-encoding uploads
+  media.py          the media library and where images are used
+  storage.py        where image files are kept (MEDIA_ROOT)
   headers.py        CSP and security headers
   database.py       engine, sessions, schema version check
   migrations/       Alembic migrations
@@ -176,6 +181,9 @@ The full API is documented at `/docs` while the server runs locally.
 | POST | `/api/v1/auth/invites/lookup`, `/invites/accept` | anyone with an invite | Accept an invitation |
 | POST | `/api/v1/auth/2fa/setup`, `/2fa/confirm`, `/2fa/recovery-codes` | signed in | Set up 2FA, new recovery codes |
 | GET | `/api/featured`, `/api/tags`, `/api/pages/{slug}`, `/api/settings` | anyone | Featured posts, tags, static pages, site settings |
+| GET | `/media/{id}/{name}-{size}.webp` | anyone | Image files (immutable, sandboxed) |
+| GET / POST / PATCH / DELETE | `/api/v1/admin/media`, `/media/{id}/usage` | team; changes by uploader or editor | Upload, library, alt text and focal point, where used |
+| PUT / DELETE | `/api/v1/auth/avatar` | signed in | Profile picture |
 | GET / POST / PATCH / DELETE | `/api/v1/admin/posts`, `/posts/{id}/transition`, `/posts/{id}/revisions` | author (own drafts), editor (any) | Write, submit, publish, schedule, restore versions, trash |
 | PUT | `/api/v1/admin/featured` | editor | Featured posts in order |
 | GET / POST / PATCH / DELETE / PUT | `/api/v1/admin/categories`, `/tags`, `/pages/{slug}` | editor | Categories, tags, static pages |
@@ -205,9 +213,9 @@ The full API is documented at `/docs` while the server runs locally.
 
 **Deploying:** production hosting is goal H10 in the plan. Until then the compose file is for local development only.
 
-**Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump`; `scripts/restore.sh` restores one into an empty database.
+**Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump` (and, with `BACKUP_MEDIA_DIR`, an archive of the uploaded images); `scripts/restore.sh` restores one into an empty database.
 
-**Tests:** `pytest` runs 242 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every `/api/v1` route has an access test, that limits hold across two app instances, that unpublished posts never appear anywhere public, and that a list of XSS payloads never survives the sanitizer. CI runs Ruff, mypy, pip-audit, the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
+**Tests:** `pytest` runs 274 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every `/api/v1` route has an access test, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. CI runs Ruff, mypy, pip-audit, the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
 
 ## Technical decisions
 
@@ -226,10 +234,11 @@ The full API is documented at `/docs` while the server runs locally.
 ## Known limitations
 
 - There is no admin panel yet (goal H5); writing happens through the API.
-- Images are linked by URL until media uploads arrive (goal H4).
+- Images are stored on the local disk (a Docker volume); an S3-compatible store waits for the hosting decision (goal H10).
+- Animated GIFs become still images (their first frame).
 - Someone who learns the password of an account that has not set up 2FA yet can set it up first. New accounts are asked to set it up right after accepting the invitation.
 
-Next up: see [PLAN.md](PLAN.md). H4 adds image uploads and a media library; H5 the admin panel and editor.
+Next up: see [PLAN.md](PLAN.md). H5 adds the admin panel with the editor, the media library grid and the publishing checklist.
 
 ## License
 

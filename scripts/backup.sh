@@ -6,6 +6,7 @@
 #   BACKUP_DIR            where to write, default ./backups
 #   BACKUP_AGE_RECIPIENT  age public key (age1...). The private key is kept off the server.
 #   BACKUP_KEEP_DAYS      default 30
+#   BACKUP_MEDIA_DIR      if set, the uploaded images there are archived too
 #
 #   scripts/backup.sh               encrypted backup (requires `age`)
 #   scripts/backup.sh --no-encrypt  plain dump, for local development only
@@ -42,4 +43,17 @@ fi
 mv "$out.partial" "$out"
 echo "backup: wrote $out ($(wc -c < "$out") bytes)"
 
-find "$BACKUP_DIR" -name 'psikopedi-*.dump*' -type f -mtime "+$KEEP_DAYS" -print -delete | sed 's/^/backup: pruned /'
+if [ -n "${BACKUP_MEDIA_DIR:-}" ]; then
+    media_out="$BACKUP_DIR/psikopedi-media-$stamp.tar.gz"
+    if [ "$ENCRYPT" = 1 ]; then
+        tar -C "$BACKUP_MEDIA_DIR" -czf - . | age -r "$BACKUP_AGE_RECIPIENT" > "$media_out.age.partial"
+        mv "$media_out.age.partial" "$media_out.age"
+        media_out="$media_out.age"
+    else
+        tar -C "$BACKUP_MEDIA_DIR" -czf "$media_out.partial" .
+        mv "$media_out.partial" "$media_out"
+    fi
+    echo "backup: wrote $media_out ($(wc -c < "$media_out") bytes)"
+fi
+
+find "$BACKUP_DIR" \( -name 'psikopedi-*.dump*' -o -name 'psikopedi-media-*' \) -type f -mtime "+$KEEP_DAYS" -print -delete | sed 's/^/backup: pruned /'

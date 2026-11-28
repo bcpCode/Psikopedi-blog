@@ -1,6 +1,7 @@
 """ORM models. Every change here needs an Alembic migration (`alembic check` enforces it)."""
 
 import datetime as dt
+import uuid
 from enum import StrEnum
 from typing import Any
 
@@ -11,6 +12,7 @@ from sqlalchemy import (
     Column,
     Computed,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -18,6 +20,8 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
+    Uuid,
     false,
     func,
     text,
@@ -62,6 +66,13 @@ class User(Base):
     totp_last_counter: Mapped[int | None] = mapped_column(BigInteger)  # blocks reuse of a code
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # use_alter: users and media point at each other, so this key is added after both tables exist.
+    avatar_media_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("media.id", ondelete="SET NULL", use_alter=True, name="fk_users_avatar_media_id_media")
+    )
+
+    # selectin, not joined: users are often locked (FOR UPDATE), which an outer join would forbid.
+    avatar: Mapped["Media | None"] = relationship(foreign_keys=[avatar_media_id], lazy="selectin")
 
     @property
     def totp_enabled(self) -> bool:
@@ -220,7 +231,11 @@ class Post(Base):
     author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True)
     # Until media uploads arrive (H4): an https URL or a site path; empty means the category's illustration.
+    # The cover from the media library; empty means the category's illustration.
+    cover_media_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("media.id", ondelete="RESTRICT"), index=True)
+    # Before the media library (H3) a cover was a URL; kept for posts that still have one.
     cover_image_url: Mapped[str] = mapped_column(String(500), server_default="")
+    # Alt text for this post's cover; empty means the image's own alt text.
     cover_alt: Mapped[str] = mapped_column(String(300), server_default="")
     is_featured: Mapped[bool] = mapped_column(Boolean, server_default=false())
     featured_rank: Mapped[int | None] = mapped_column(Integer)
@@ -243,6 +258,7 @@ class Post(Base):
     __mapper_args__ = {"version_id_col": version}
 
     author: Mapped[User | None] = relationship(lazy="joined")
+    cover: Mapped["Media | None"] = relationship(lazy="joined")
     category: Mapped[Category] = relationship(lazy="joined", innerjoin=True)
     tags: Mapped[list[Tag]] = relationship(secondary=post_tags, lazy="selectin", order_by=Tag.name)
     sources: Mapped[list["PostSource"]] = relationship(
@@ -324,3 +340,42 @@ class SiteSetting(Base):
     value: Mapped[Any] = mapped_column(JSONB)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class MediaKind(StrEnum):
+    IMAGE = "image"  # in the media library
+    AVATAR = "avatar"  # a team member's profile picture
+
+
+class Media(Base):
+    """A processed upload. The files themselves are in storage.py, under `<id>/`."""
+
+    __tablename__ = "media"
+    __table_args__ = (
+        CheckConstraint(_in("kind", MediaKind), name="kind"),
+        CheckConstraint("focal_x BETWEEN 0 AND 1 AND focal_y BETWEEN 0 AND 1", name="focal_point"),
+        # The same file uploaded twice becomes one library entry.
+        UniqueConstraint("kind", "sha256", name="uq_media_kind_sha256"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(16))
+    uploader_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    name: Mapped[str] = mapped_column(String(60))  # slug used in file names
+    original_filename: Mapped[str] = mapped_column(String(200), server_default="")
+    sha256: Mapped[str] = mapped_column(String(64))  # of the uploaded bytes
+    bytes: Mapped[int] = mapped_column(Integer)  # uploaded size
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    has_alpha: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    alt: Mapped[str] = mapped_column(String(300), server_default="")
+    caption: Mapped[str] = mapped_column(String(300), server_default="")
+    credit: Mapped[str] = mapped_column(String(200), server_default="")
+    focal_x: Mapped[float] = mapped_column(Float, server_default="0.5")
+    focal_y: Mapped[float] = mapped_column(Float, server_default="0.5")
+    # [{"name": "960.webp", "key": "<id>/<name>-960.webp", "width": 960, "height": 640, "type": "image/webp"}, ...]
+    variants: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    uploader: Mapped[User | None] = relationship(foreign_keys=[uploader_id], lazy="joined")

@@ -1,11 +1,14 @@
 """Request and response models for posts, categories, tags and pages."""
 
 import datetime as dt
-import re
+import uuid
+from dataclasses import asdict
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .media import ref as media_ref
+from .media import url as media_url
 from .models import ILLUSTRATIONS, Post
 from .publishing import TRANSITIONS
 from .schemas import Input
@@ -15,13 +18,6 @@ ShortSlug = Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[a-z0-9
 MAX_TAGS = 10
 MAX_SOURCES = 30
 MAX_FEATURED = 5
-
-
-def _image_url(value: str | None) -> str | None:
-    # https only: an http image on an https page is blocked as mixed content.
-    if value and not re.match(r"^(https://|/(?!/))", value):
-        raise ValueError("must be an https URL or a site path starting with /")
-    return value
 
 
 def _https_url(value: str | None) -> str | None:
@@ -49,7 +45,8 @@ class _PostFields(Input):
     content_html: str | None = Field(default=None, max_length=500_000)
     category: ShortSlug | None = None
     tags: list[TagName] | None = Field(default=None, max_length=MAX_TAGS)
-    cover_image_url: str | None = Field(default=None, max_length=500)
+    # A library image (kind "image"); null removes the cover.
+    cover_media_id: uuid.UUID | None = None
     cover_alt: str | None = Field(default=None, max_length=300)
     slug: Slug | None = None
     meta_title: str | None = Field(default=None, max_length=70)
@@ -59,7 +56,6 @@ class _PostFields(Input):
     allow_comments: bool | None = None
     sources: list[SourceIn] | None = Field(default=None, max_length=MAX_SOURCES)
 
-    _cover = field_validator("cover_image_url")(_image_url)
     _canonical = field_validator("canonical_url")(_https_url)
 
     @model_validator(mode="after")
@@ -115,19 +111,53 @@ class SourceOut(BaseModel):
     url: str
 
 
+class ImageOut(BaseModel):
+    """A library image, ready for <picture>: WebP srcset plus a JPEG/PNG fallback."""
+
+    id: str
+    src: str
+    webp_srcset: str
+    width: int
+    height: int
+    alt: str
+    caption: str
+    credit: str
+    og: str | None
+    focal_x: float
+    focal_y: float
+
+    @classmethod
+    def of(cls, media) -> "ImageOut | None":
+        return cls(**asdict(media_ref(media))) if media is not None else None
+
+
 class AuthorOut(BaseModel):
     id: int | None
     name: str
     username: str | None
+    avatar: str | None = None  # 256x256 WebP
 
 
 SITE_NAME = "Psikopedi"
 
 
+def _avatar_url(user) -> str | None:
+    if user.avatar is None:
+        return None
+    webp = next((v for v in user.avatar.variants if v["type"] == "image/webp"), None)
+    return media_url(webp["key"]) if webp else None
+
+
 def _author(post: Post) -> AuthorOut:
     if post.author is None:
         return AuthorOut(id=None, name=SITE_NAME, username=None)
-    return AuthorOut(id=post.author.id, name=post.author.display_name, username=post.author.username)
+    return AuthorOut(
+        id=post.author.id, name=post.author.display_name, username=post.author.username, avatar=_avatar_url(post.author)
+    )
+
+
+def _cover_alt(post: Post) -> str:
+    return post.cover_alt or (post.cover.alt if post.cover else "")
 
 
 class PostSummary(BaseModel):
@@ -144,6 +174,7 @@ class PostSummary(BaseModel):
     reading_minutes: int
     # Newer fields.
     excerpt: str
+    cover: ImageOut | None
     cover_alt: str
     category_name: str
     published_at: dt.datetime
@@ -161,11 +192,12 @@ class PostSummary(BaseModel):
             author=_author(post).name,
             date=published.date(),
             summary=post.excerpt,
-            image_url=post.cover_image_url,
+            image_url=media_ref(post.cover).src if post.cover else post.cover_image_url,
             category=post.category.slug,
             reading_minutes=post.reading_minutes,
             excerpt=post.excerpt,
-            cover_alt=post.cover_alt,
+            cover=ImageOut.of(post.cover),
+            cover_alt=_cover_alt(post),
             category_name=post.category.name,
             published_at=published,
             updated_at=post.content_updated_at or published,
@@ -222,7 +254,8 @@ class AdminPostOut(BaseModel):
     tags: list[TagOut]
     sources: list[SourceOut]
     author: AuthorOut
-    cover_image_url: str
+    cover_media_id: uuid.UUID | None
+    cover: ImageOut | None
     cover_alt: str
     is_featured: bool
     featured_rank: int | None
@@ -244,8 +277,9 @@ class AdminPostOut(BaseModel):
             **{
                 name: getattr(post, name)
                 for name in cls.model_fields
-                if name not in ("category", "tags", "sources", "author")
+                if name not in ("category", "tags", "sources", "author", "cover")
             },
+            cover=ImageOut.of(post.cover),
             category=post.category.slug,
             tags=[TagOut.model_validate(t) for t in post.tags],
             sources=[SourceOut.model_validate(s) for s in post.sources],

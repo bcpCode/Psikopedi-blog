@@ -43,3 +43,6 @@ admin.css
 login.html
 .pytest_cache/
 __pycache__/
+
+# Uploaded images (MEDIA_ROOT)
+media/

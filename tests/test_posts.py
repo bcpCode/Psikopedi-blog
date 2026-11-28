@@ -23,7 +23,7 @@ DOC = {
         {
             "type": "image",
             "attrs": {
-                "src": "https://images.example/kedi.jpg",
+                "src": "/ornek/kedi.jpg",
                 "alt": "Pencerede kedi",
                 "align": "left",
                 "size": "small",
@@ -81,8 +81,15 @@ def test_new_posts_are_drafts_rendered_from_editor_json(client, auth_headers):
     [
         {"title": ""},
         {"title": "x" * 201},
-        {"title": "ok", "cover_image_url": "javascript:alert(1)"},
-        {"title": "ok", "cover_image_url": "http://insecure.example/a.jpg"},
+        {"title": "ok", "cover_media_id": "not-a-uuid"},
+        {"title": "ok", "cover_media_id": "00000000-0000-0000-0000-000000000000"},
+        {
+            "title": "ok",
+            "content_json": {
+                "type": "doc",
+                "content": [{"type": "image", "attrs": {"src": "https://tracker.example/p.gif"}}],
+            },
+        },
         {"title": "ok", "category": "spor"},
         {"title": "ok", "content_json": {"type": "doc", "content": [{"type": "iframe"}]}},
         {"title": "ok", "content_json": DOC, "content_html": "<p>both</p>"},

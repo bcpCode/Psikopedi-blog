@@ -62,14 +62,16 @@ def cmd_import_sqlite(args: argparse.Namespace) -> int:
 def cmd_rerender(args: argparse.Namespace) -> int:
     """Render every post and page again from its stored source, e.g. after a sanitizer change."""
     from .content import render_document, render_html
+    from .media import resolver
     from .models import Page
 
     _, db = _session()
     with db:
+        find = resolver(db)
         count = 0
         for item in [*db.scalars(select(Post)), *db.scalars(select(Page))]:
             source = item.content_json
-            rendered = render_document(source) if source is not None else render_html(item.content_html)
+            rendered = render_document(source, media=find) if source is not None else render_html(item.content_html)
             item.content_html = rendered.html
             if isinstance(item, Post):
                 item.content_text, item.toc, item.reading_minutes = (

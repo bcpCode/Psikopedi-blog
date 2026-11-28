@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     # Send Strict-Transport-Security; enable only when served over HTTPS.
     enable_hsts: bool = False
 
+    # Processed uploads (a Docker volume in compose; see storage.py).
+    media_root: Path = BASE_DIR / "media"
+    uploads_per_hour: int = 60  # per team member
+
     _database_url = field_validator("database_url")(normalize_database_url)
 
     @field_validator("migration_database_url")

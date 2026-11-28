@@ -1,6 +1,7 @@
 """Saving posts: content rendering, revisions, slugs, tags and sources."""
 
 import datetime as dt
+import uuid
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -8,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from . import repository
 from .content import ContentError, Rendered, render_document, render_html
-from .models import Category, Post, PostRevision, PostSource, SlugRedirect, Tag, User
+from .media import resolver
+from .models import Category, Media, MediaKind, Post, PostRevision, PostSource, SlugRedirect, Tag, User
 from .permissions import Perm, has_permission
 from .post_schemas import PostCreate, PostUpdate, SourceIn
 from .utils import slugify
@@ -25,13 +27,22 @@ def now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
-def render(content_json: dict[str, Any] | None, content_html: str | None) -> Rendered:
+def render(db: Session, content_json: dict[str, Any] | None, content_html: str | None) -> Rendered:
     try:
         if content_json is not None:
-            return render_document(content_json)
+            return render_document(content_json, media=resolver(db))
         return render_html(content_html or "")
     except ContentError as exc:
         raise PostError(str(exc)) from None
+
+
+def _cover(db: Session, media_id: uuid.UUID | None) -> Media | None:
+    if media_id is None:
+        return None
+    media = db.get(Media, media_id)
+    if media is None or media.kind != MediaKind.IMAGE:
+        raise PostError("Kapak görseli medya kütüphanesinde bulunamadı.")
+    return media
 
 
 def _category(db: Session, slug: str | None) -> Category:
@@ -98,7 +109,7 @@ def _record_revision(db: Session, post: Post, editor: User) -> None:
 
 
 def create(db: Session, payload: PostCreate, author: User) -> Post:
-    rendered = render(payload.content_json, payload.content_html)
+    rendered = render(db, payload.content_json, payload.content_html)
     post = Post(
         title=payload.title,
         slug=repository.unique_slug(db, payload.slug or payload.title),
@@ -108,7 +119,7 @@ def create(db: Session, payload: PostCreate, author: User) -> Post:
         tags=_tags(db, payload.tags or [], author),
         sources=_sources(payload.sources or []),
         status="draft",
-        cover_image_url=payload.cover_image_url or "",
+        cover=_cover(db, payload.cover_media_id),
         cover_alt=payload.cover_alt or "",
         meta_title=payload.meta_title or "",
         meta_description=payload.meta_description or "",
@@ -124,7 +135,7 @@ def create(db: Session, payload: PostCreate, author: User) -> Post:
 
 
 _SIMPLE_FIELDS = (
-    "title", "excerpt", "cover_image_url", "cover_alt", "meta_title", "meta_description",
+    "title", "excerpt", "cover_alt", "meta_title", "meta_description",
     "canonical_url", "noindex", "allow_comments",
 )  # fmt: skip
 _TEXT_FIELDS = {"title", "excerpt", "content_json", "content_html"}
@@ -137,7 +148,10 @@ def update(db: Session, post: Post, payload: PostUpdate, editor: User) -> list[s
         if name in sent and getattr(payload, name) is not None:
             setattr(post, name, getattr(payload, name))
     if sent & {"content_json", "content_html"}:
-        _apply_content(post, render(payload.content_json, payload.content_html), payload.content_json)
+        _apply_content(post, render(db, payload.content_json, payload.content_html), payload.content_json)
+    if "cover_media_id" in sent:  # null removes the cover
+        post.cover = _cover(db, payload.cover_media_id)
+        post.cover_image_url = ""
     if "category" in sent:
         post.category = _category(db, payload.category)
     if "tags" in sent:
@@ -172,7 +186,7 @@ def change_slug(db: Session, post: Post, new_slug: str) -> None:
 def restore_revision(db: Session, post: Post, revision: PostRevision, editor: User) -> None:
     post.title, post.excerpt = revision.title, revision.excerpt
     if revision.content_json is not None:
-        _apply_content(post, render_document(revision.content_json), revision.content_json)
+        _apply_content(post, render(db, revision.content_json, None), revision.content_json)
     else:
         _apply_content(post, render_html(revision.content_html), None)
     # A restore is its own entry in the history, never merged into the previous one.

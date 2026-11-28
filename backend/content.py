@@ -33,11 +33,12 @@ CALLOUTS = ("info", "warning", "exercise")
 TAGS = {
     "p", "br", "h2", "h3", "h4", "strong", "em", "u", "s", "code", "pre", "a",
     "ul", "ol", "li", "blockquote", "hr", "figure", "figcaption", "img",
-    "table", "thead", "tbody", "tr", "th", "td", "aside", "div", "span",
+    "table", "thead", "tbody", "tr", "th", "td", "aside", "div", "span", "picture", "source",
 }  # fmt: skip
 ATTRIBUTES = {
     "a": {"href", "title"},
-    "img": {"src", "alt", "width", "height", "loading"},
+    "img": {"src", "srcset", "sizes", "alt", "width", "height", "loading", "decoding"},
+    "source": {"srcset", "sizes", "type"},
     "h2": {"id"},
     "h3": {"id"},
     "h4": {"id"},
@@ -57,6 +58,22 @@ CLASSES = {
 URL_SCHEMES = {"http", "https", "mailto"}
 
 
+def _site_path(value: str) -> bool:
+    return value.startswith("/") and not value.startswith("//") and "\\" not in value
+
+
+def _only_own_images(tag: str, attribute: str, value: str) -> str | None:
+    """Images come from this site only: a page cannot track readers through a third-party image."""
+    if tag in ("img", "source") and attribute == "src":
+        return value if _site_path(value) else None
+    if tag in ("img", "source") and attribute == "srcset":
+        candidates = [c.strip().split(" ")[0] for c in value.split(",") if c.strip()]
+        return value if candidates and all(_site_path(c) for c in candidates) else None
+    if tag == "source" and attribute == "type":
+        return value if value in ("image/webp", "image/jpeg", "image/png") else None
+    return value
+
+
 def sanitize_html(raw: str) -> str:
     """Keep only the allowed tags, attributes, classes and URL schemes."""
     return nh3.clean(
@@ -67,6 +84,7 @@ def sanitize_html(raw: str) -> str:
         url_schemes=URL_SCHEMES,
         link_rel="noopener noreferrer",
         strip_comments=True,
+        attribute_filter=_only_own_images,
     )
 
 
@@ -90,7 +108,15 @@ class Rendered:
 
 _YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _SAFE_URL = re.compile(r"^(https?://|mailto:|/(?!/)|#)", re.IGNORECASE)
-_IMAGE_URL = re.compile(r"^(https://|/(?!/))", re.IGNORECASE)
+_SITE_IMAGE = re.compile(r"^/(?!/)[^\\]*$")
+
+# How wide an image is shown, per size option, for the browser to pick a file.
+SIZE_HINTS = {
+    "small": "(max-width: 640px) 100vw, 320px",
+    "medium": "(max-width: 640px) 100vw, 480px",
+    "large": "(max-width: 760px) 100vw, 720px",
+    "full": "100vw",
+}
 
 
 def _attr(value: str) -> str:
@@ -98,7 +124,8 @@ def _attr(value: str) -> str:
 
 
 class _Renderer:
-    def __init__(self) -> None:
+    def __init__(self, media=None) -> None:
+        self.media = media  # callable: media id -> media.ImageRef | None
         self.text: list[str] = []
         self.toc: list[dict[str, Any]] = []
         self._ids: set[str] = set()
@@ -223,22 +250,33 @@ class _Renderer:
         return f'<aside class="callout callout-{variant}" role="note">{self.children(node, depth)}</aside>'
 
     def n_image(self, node, attrs, depth) -> str:
-        src = str(attrs.get("src", ""))
-        if not _IMAGE_URL.match(src):
-            raise ContentError("images must be https URLs or site paths")
         align = attrs.get("align", "center")
         size = attrs.get("size", "large")
         if align not in ALIGNMENTS or size not in SIZES:
             raise ContentError("invalid image alignment or size")
-        alt = str(attrs.get("alt", ""))
-        caption = str(attrs.get("caption", "")).strip()
-        credit = str(attrs.get("credit", "")).strip()
-        dims = ""
-        for name in ("width", "height"):
-            value = attrs.get(name)
-            if isinstance(value, int) and 0 < value <= 10_000:
-                dims += f' {name}="{value}"'
-        img = f'<img src="{_attr(src)}" alt="{_attr(alt)}"{dims} loading="lazy">'
+        media_id = attrs.get("mediaId")
+        found = self.media(str(media_id)) if media_id and self.media else None
+        if media_id and found is None:
+            raise ContentError("a picture in the text is not in the media library (deleted?)")
+        alt = str(attrs.get("alt") or (found.alt if found else ""))
+        caption = str(attrs.get("caption") or (found.caption if found else "")).strip()
+        credit = str(attrs.get("credit") or (found.credit if found else "")).strip()
+        if found:
+            dims = f' width="{found.width}" height="{found.height}"'
+            img = (
+                f'<picture><source type="image/webp" srcset="{_attr(found.webp_srcset)}" sizes="{SIZE_HINTS[size]}">'
+                f'<img src="{_attr(found.src)}" alt="{_attr(alt)}"{dims} loading="lazy" decoding="async"></picture>'
+            )
+        else:
+            src = str(attrs.get("src", ""))
+            if not _SITE_IMAGE.match(src):
+                raise ContentError("pictures must come from the media library (or a path on this site)")
+            dims = ""
+            for name in ("width", "height"):
+                value = attrs.get(name)
+                if isinstance(value, int) and 0 < value <= 10_000:
+                    dims += f' {name}="{value}"'
+            img = f'<img src="{_attr(src)}" alt="{_attr(alt)}"{dims} loading="lazy" decoding="async">'
         extra = ""
         if caption or credit:
             self.text.append(f" {caption} ")
@@ -286,11 +324,15 @@ class _Renderer:
         return self._cell("td", node, attrs, depth)
 
 
-def render_document(doc: Any) -> Rendered:
-    """Render editor JSON. Raises ContentError for anything unsupported."""
+def render_document(doc: Any, media=None) -> Rendered:
+    """Render editor JSON. Raises ContentError for anything unsupported.
+
+    `media` looks up library images by id (media.resolver); without it, only
+    images by site path can be rendered.
+    """
     if not isinstance(doc, dict) or doc.get("type") != "doc":
         raise ContentError("the document must be an object of type 'doc'")
-    r = _Renderer()
+    r = _Renderer(media)
     out = r.node(doc, 0)
     return Rendered(html=sanitize_html(out), text=_squash("".join(r.text)), toc=r.toc)
 

@@ -65,6 +65,8 @@ services:
     build: .
     ports:
       - "8000:8000"
+    volumes:
+      - media:/app/media
     environment:
       <<: *app-env
       MIGRATION_DATABASE_URL: "" # the web process never gets schema rights
@@ -97,3 +99,4 @@ services:
 
 volumes:
   pgdata:
+  media:
