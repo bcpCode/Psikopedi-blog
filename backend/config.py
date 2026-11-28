@@ -72,6 +72,13 @@ class Settings(BaseSettings):
 
     # Send Strict-Transport-Security; enable only when served over HTTPS.
     enable_hsts: bool = False
+    # Add `preload` to it. Only once every subdomain serves HTTPS: browsers then refuse
+    # plain http for the whole domain, and leaving the preload list takes months.
+    hsts_preload: bool = False
+    # Host names that reach this site and are sent to PUBLIC_BASE_URL with a 301, besides
+    # its www./bare twin, comma-separated (e.g. "psikopedi.net"). Any other Host gets 400
+    # when deployed.
+    redirect_hosts: str = ""
 
     # Readers' likes and comments (H7). Limits are per IP, counted in Redis only.
     likes_per_minute: int = 30
@@ -141,6 +148,10 @@ class Settings(BaseSettings):
     @property
     def is_deployed(self) -> bool:
         return self.environment in ("staging", "production")
+
+    @property
+    def redirect_host_list(self) -> tuple[str, ...]:
+        return tuple(h.strip().lower() for h in self.redirect_hosts.split(",") if h.strip())
 
     @property
     def public_origin(self) -> str:

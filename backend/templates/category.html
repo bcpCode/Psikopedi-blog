@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="container">
-  <header class="page-header listing-header" style="--cat: {{ category.color }}">
+  <header class="page-header listing-header cat-{{ category.id }}">
     <div>
       {{ ui.breadcrumb([(category.name, None)]) }}
       <p class="eyebrow">Kategori</p>

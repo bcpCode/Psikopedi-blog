@@ -107,6 +107,7 @@ def _may_change(auth: Auth, media: Media) -> bool:
     response_model=MediaOut,
     status_code=status.HTTP_201_CREATED,
     responses={200: {"description": "This exact file was uploaded before"}, 413: {}, 422: {}},
+    max_body_size=MAX_UPLOAD_BYTES + 64 * 1024,  # the file plus the form around it
 )
 def upload(
     request: Request,

@@ -132,6 +132,21 @@ def current_year() -> int:
     return dt.datetime.now(ISTANBUL).year
 
 
+FOCAL_STEP = 5  # percent; components.css has a class for every step
+
+
+def focal_classes(focal_x: float, focal_y: float) -> str:
+    """Classes placing an image's focal point (0..1 each way), to the nearest 5 %.
+
+    The CSP refuses style attributes, so `object-position` comes from fixed classes.
+    """
+
+    def step(value: float) -> int:
+        return round(min(max(value, 0.0), 1.0) * 100 / FOCAL_STEP) * FOCAL_STEP
+
+    return f"fx-{step(focal_x)} fy-{step(focal_y)}"
+
+
 def make_templates(assets: Assets, base_url: str) -> Jinja2Templates:
     templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
     env = templates.env
@@ -142,6 +157,7 @@ def make_templates(assets: Assets, base_url: str) -> Jinja2Templates:
         css_url=assets.css_url,
         illustration=illustration,
         image=image,
+        focal_classes=focal_classes,
         current_year=current_year,
         base_url=base_url,
         share_image=lambda identity: site_image(base_url, identity),

@@ -15,9 +15,9 @@
 
 {% macro chip(category, link=False) -%}
 {% if link -%}
-<a class="chip" href="/kategori/{{ category.slug }}" style="--cat: {{ category.color }}">{{ category.name }}</a>
+<a class="chip cat-{{ category.id }}" href="/kategori/{{ category.slug }}">{{ category.name }}</a>
 {%- else -%}
-<span class="chip" style="--cat: {{ category.color }}">{{ category.name }}</span>
+<span class="chip cat-{{ category.id }}">{{ category.name }}</span>
 {%- endif %}
 {%- endmacro %}
 
@@ -25,13 +25,13 @@
 {% macro cover(post, sizes, cls="cover", eager=False, decorative=True) -%}
 {% set img = image(post.cover) %}
 {% set legacy = post.cover_image_url and post.cover_image_url.startswith('/') %}
-<div class="{{ cls }}{% if not img and not legacy %} is-art{% endif %}" style="--cat: {{ post.category.color }}">
+<div class="{{ cls }} cat-{{ post.category_id }}{% if not img and not legacy %} is-art{% endif %}">
   {% if img %}
   <picture>
     <source type="image/webp" srcset="{{ img.webp_srcset }}" sizes="{{ sizes }}">
     <img src="{{ img.src }}" width="{{ img.width }}" height="{{ img.height }}"
          alt="{{ '' if decorative else (post.cover_alt or img.alt) }}"
-         style="object-position: {{ (img.focal_x * 100)|round(1) }}% {{ (img.focal_y * 100)|round(1) }}%"
+         class="focal {{ focal_classes(img.focal_x, img.focal_y) }}"
          {% if eager %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async">
   </picture>
   {% elif legacy %}

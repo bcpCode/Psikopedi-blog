@@ -20,6 +20,15 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+def watch(tab, errors: list[str]) -> None:
+    """Collect uncaught JavaScript errors and anything the Content-Security-Policy refused."""
+    tab.on("pageerror", lambda e: errors.append(str(e)))
+    tab.on(
+        "console",
+        lambda m: errors.append(m.text) if m.type == "error" and "Content Security Policy" in m.text else None,
+    )
+
+
 @pytest.fixture
 def server(make_client, tmp_path):
     """The app on a real port (browsers need one), with seeded data."""
@@ -48,7 +57,7 @@ def page(server):
         )
         tab = context.new_page()
         errors: list[str] = []
-        tab.on("pageerror", lambda e: errors.append(str(e)))
+        watch(tab, errors)
         yield tab
         browser.close()
-        assert not errors, errors  # no uncaught JavaScript errors anywhere in the flow
+        assert not errors, errors  # no uncaught JavaScript errors or CSP violations anywhere in the flow
