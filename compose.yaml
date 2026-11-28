@@ -1,13 +1,102 @@
+# Local development stack: `docker compose up --build`, then http://localhost:8000
+#
+# The passwords below are local-only defaults. Deployed environments set their
+# own values (see .env.example) and never use these.
+
+name: psikopedi # fixed project name, so image names do not depend on the checkout folder
+
+x-db-passwords: &db-passwords
+  MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:-local-migrator-password}
+  APP_DB_PASSWORD: ${APP_DB_PASSWORD:-local-app-password}
+
 services:
+  db:
+    image: postgres:17
+    environment:
+      <<: *db-passwords
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-superuser-password}
+      # A second database for the test suite, so tests never touch dev data.
+      PSIKOPEDI_DATABASES: psikopedi psikopedi_test
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init-db.sh:/docker-entrypoint-initdb.d/10-init-db.sh:ro
+    ports:
+      - "127.0.0.1:5432:5432" # reachable from this machine only (tests, psql)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d psikopedi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7
+    # Rate-limit counters and 2FA login tickets only; nothing worth persisting.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379" # reachable from this machine only (tests)
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: apply migrations, then add the sample articles to an empty database.
+  migrate:
+    build: .
+    command: ["sh", "-c", "alembic upgrade head && python -m backend.cli seed --if-empty"]
+    environment: &app-env
+      ENVIRONMENT: local
+      DATABASE_URL: postgresql://psikopedi_app:${APP_DB_PASSWORD:-local-app-password}@db:5432/psikopedi
+      MIGRATION_DATABASE_URL: postgresql://psikopedi_migrator:${MIGRATOR_PASSWORD:-local-migrator-password}@db:5432/psikopedi
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-local-development-secret-key-do-not-deploy}
+      # Plain http on localhost: the session cookie cannot be Secure here.
+      SESSION_COOKIE_SECURE: "false"
+      PUBLIC_BASE_URL: http://localhost:8000
+      MAIL_BACKEND: console
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      db:
+        condition: service_healthy
+
   web:
     build: .
     ports:
       - "8000:8000"
+    volumes:
+      - media:/app/media
+    environment:
+      <<: *app-env
+      MIGRATION_DATABASE_URL: "" # the web process never gets schema rights
     env_file:
       - path: .env
-        required: false # the public site works without it; admin needs it
-    volumes:
-      - psikopedi-data:/app/data
+        required: false
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Publishes scheduled posts when their time comes.
+  worker:
+    build: .
+    command: ["python", "-m", "backend.worker"]
+    restart: unless-stopped
+    healthcheck:
+      # Healthy while the heartbeat file is fresher than three rounds (worker.py).
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/tmp/psikopedi-worker-heartbeat') > 90)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
+    environment:
+      <<: *app-env
+      MIGRATION_DATABASE_URL: ""
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
-  psikopedi-data:
+  pgdata:
+  media:

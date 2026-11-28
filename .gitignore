@@ -16,6 +16,11 @@ env/
 *.db
 *.sqlite
 *.sqlite3
+*.db-shm
+*.db-wal
+
+# Database backups (scripts/backup.sh)
+backups/
 
 # IDE
 .idea/
@@ -38,3 +43,10 @@ admin.css
 login.html
 .pytest_cache/
 __pycache__/
+
+# Uploaded images (MEDIA_ROOT)
+media/
+
+# Admin panel build (panel/)
+panel/node_modules/
+panel/dist/

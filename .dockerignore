@@ -7,3 +7,7 @@ __pycache__
 tests
 *.db
 .env
+media
+backups
+panel/node_modules
+panel/dist

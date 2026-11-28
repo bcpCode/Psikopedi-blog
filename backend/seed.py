@@ -1,15 +1,21 @@
 """Sample articles inserted into an empty database so the site is never blank."""
 
+import datetime as dt
 from datetime import date
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import Article
+from .content import render_html
+from .models import Category, Post, PostStatus
+
+# Turkey has used UTC+3 all year since 2016.
+ISTANBUL = dt.timezone(dt.timedelta(hours=3))
 
 # Cover images are left empty on purpose: the frontend then shows the category's
 # own illustration, so the demo works without any external image host.
-SAMPLE_ARTICLES = [
+SAMPLE_ARTICLES: list[dict[str, Any]] = [
     {
         "slug": "kaygi-ve-uyku-iliskisi",
         "title": "Kaygı ve Uyku İlişkisi",
@@ -144,8 +150,27 @@ SAMPLE_ARTICLES = [
 
 
 def seed_if_empty(db: Session) -> int:
-    if db.scalar(select(func.count()).select_from(Article)):
+    """Add the sample posts, published, unless any post exists. Categories must exist already."""
+    if db.scalar(select(func.count()).select_from(Post)):
         return 0
-    db.add_all(Article(author="Psikopedi", **data) for data in SAMPLE_ARTICLES)
+    categories = {c.slug: c for c in db.scalars(select(Category))}
+    for data in SAMPLE_ARTICLES:
+        rendered = render_html(data["content"])
+        published = dt.datetime.combine(data["date"], dt.time(9), tzinfo=ISTANBUL)
+        db.add(
+            Post(
+                slug=data["slug"],
+                title=data["title"],
+                excerpt=data["summary"],
+                category=categories[data["category"]],
+                status=PostStatus.PUBLISHED,
+                content_html=rendered.html,
+                content_text=rendered.text,
+                toc=rendered.toc,
+                reading_minutes=rendered.reading_minutes,
+                published_at=published,
+                content_updated_at=published,
+            )
+        )
     db.commit()
     return len(SAMPLE_ARTICLES)

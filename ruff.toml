@@ -2,6 +2,11 @@ line-length = 120
 target-version = "py311"
 
 [lint]
-select = ["E", "F", "I", "B", "UP"]
+# S: flake8-bandit security checks.
+select = ["E", "F", "I", "B", "UP", "S"]
 # FastAPI's Depends()/Query() in defaults is the intended pattern.
 ignore = ["B008", "E501"]  # line length is left to the formatter
+
+[lint.per-file-ignores]
+# Tests use assert and fixed test credentials by design.
+"tests/**" = ["S101", "S105", "S106"]

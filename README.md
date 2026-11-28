@@ -1,15 +1,18 @@
 # Psikopedi
 
-A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style frontend. Readers browse short articles by category; a single admin writes them through a JWT-protected API.
+A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style frontend. Readers browse short articles by category; a small team writes them through an API protected by sessions and two-factor sign-in.
 
 [![CI](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml/badge.svg)](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-43%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-296%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SQLAlchemy%202-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ![Filtering by category, searching and opening an article](docs/screenshots/demo-desktop.gif)
+
+> **Status:** being turned into a production blog. The goal-based roadmap is in [PLAN.md](PLAN.md) (Turkish). Done so far: H1, a real PostgreSQL database with migrations; H2, team accounts with two-factor login; H3, drafts, review, scheduling and the content pipeline; H4, image uploads and the media library; H5, the admin panel.
 
 ## Why I built this
 
@@ -17,12 +20,22 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 
 ## What it does
 
-- Lists articles newest first, with search, pagination and a filter per category
-- Shows five categories with live article counts; clicking one filters the list
-- Renders each article with reading time and related posts from the same category
-- Lets one admin log in with a bcrypt-hashed password and get a short-lived JWT
-- Gives the admin create, partial update and delete endpoints; slugs are generated from Turkish titles (`Kaygı ve Uyku İlişkisi` becomes `kaygi-ve-uyku-iliskisi`) and kept unique
-- Locks the admin API (503) until credentials are configured, and slows down password guessing with a per-IP limit on failed logins
+- Lists articles newest first, with Turkish full-text search ("kaygılar" finds "Kaygı", typos in titles are forgiven), pagination and filters by category, tag and author
+- Shows categories with live article counts; categories, tags, static pages and site settings are edited by the team
+- Renders each article with reading time, a table of contents, sources and related posts from the same category
+- Takes posts from draft through review to published, scheduled or archived; authors submit, editors publish, and a worker publishes scheduled posts on time
+- Keeps every saved version of a post, which can be restored; refuses an edit based on an outdated version (409); keeps old addresses working with a 301 after a slug change
+- Renders the editor's JSON on the server and passes all article HTML through an allow-list sanitizer (nh3): aligned and sized images with captions, galleries, callouts, tables, click-to-load YouTube
+- Lets editors choose and order the featured posts for the home page; deleted posts go to a trash and can be restored
+- Accepts image uploads only after re-encoding them from pixels: the format is read from the file's bytes, camera data and GPS position are dropped, oversized and crafted files are refused. Each image gets 480/960/1600 px WebP, a JPEG or PNG fallback and a 1200x630 social preview cut around a chosen focal point
+- Keeps a shared media library with alt text, captions and credits; an image still shown by a post, page or avatar cannot be deleted; articles show library images as responsive `<picture>` elements and never load images from other sites
+- Signs the site team in with an Argon2id password and a required authenticator-app code (TOTP), with one-time recovery codes; readers need no account
+- Keeps sessions on the server, in an HttpOnly `__Host-` cookie, so they can be listed and ended (logout, "sign out everywhere", password change, suspension)
+- Brings new team members in by e-mailed invitation; there is no public sign-up. Password resets use single-use links that do not reveal whether an address exists
+- Gives authors, editors and admins different rights: authors edit only their own drafts, editors any post, admins also manage the team and read the audit log
+- Protects every state-changing request with a per-session CSRF token and an Origin check, and limits failed logins per IP and per account in Redis
+- Records security-relevant actions in an audit log the app itself cannot alter
+- Generates slugs from Turkish titles (`Kaygı ve Uyku İlişkisi` becomes `kaygi-ve-uyku-iliskisi`) and keeps them unique
 - Sends a Content-Security-Policy and the usual security headers on every page
 - Works on phones: the category cards turn into a swipeable strip
 
@@ -31,6 +44,12 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 | Home | Article | Phone |
 |---|---|---|
 | ![Home page with category cards and hero](docs/screenshots/home.png) | ![Article page](docs/screenshots/article.png) | ![Home page on a phone](docs/screenshots/mobile.png) |
+
+The admin panel at `/panel`:
+
+| Editor | Posts | Dashboard |
+|---|---|---|
+| ![Post editor with toolbar, publishing checklist and actions](docs/screenshots/panel-editor.png) | ![Post list with filters](docs/screenshots/panel-posts.png) | ![Dashboard with counts per status](docs/screenshots/panel-dashboard.png) |
 
 <details>
 <summary>More: mobile demo, full home page, API docs</summary>
@@ -52,32 +71,55 @@ flowchart LR
     Browser -- "HTML, JS, CSS" --> Static[Static files]
     Browser -- "JSON /api/*" --> Routers
     subgraph FastAPI
-        Routers[articles · categories · auth · admin] --> Security[JWT + bcrypt + rate limit]
+        Routers[articles · auth · team · admin] --> Security[sessions + Argon2id + TOTP + CSRF]
+        Security --> Redis[(Redis: rate limits, login tickets)]
         Routers --> Repo[repository.py]
         Repo --> ORM[SQLAlchemy models]
     end
-    ORM --> DB[(SQLite in WAL mode)]
+    ORM --> DB[(PostgreSQL)]
+    Alembic[Alembic migrations] -. schema owner role .-> DB
 ```
 
 One process serves both the API and the frontend, so there is no CORS setup and nothing to build: the frontend is plain ES modules.
 
-**Stack:** Python, FastAPI, SQLAlchemy 2, Pydantic, PyJWT, bcrypt, SQLite · vanilla JavaScript, GSAP for small animations, DOMPurify for article HTML · pytest, Ruff, GitHub Actions, Docker, Render
+**Stack:** React 19, TypeScript, Vite and Tiptap for the panel · Python, FastAPI, SQLAlchemy 2, Alembic, psycopg 3, Pydantic, argon2-cffi, pyotp, PostgreSQL 17, Redis 7 · vanilla JavaScript, GSAP for small animations, DOMPurify for article HTML · pytest, Ruff, mypy, GitHub Actions (CodeQL, pip-audit, Trivy, gitleaks), Docker Compose
 
 ```
 backend/
   main.py           app factory: middleware, routers, static frontend
-  routers/          articles.py (public), auth.py, admin.py
+  routers/          articles.py (public), auth.py (sign-in), team.py, admin.py (posts), taxonomy.py
   repository.py     queries: search, filters, pagination, slug uniqueness
-  security.py       bcrypt check, JWT issue and verify
-  ratelimit.py      failed-login limiter
+  security.py       request authentication, CSRF and permission checks
+  permissions.py    roles and what each may do
+  sessions.py       server-side sessions
+  passwords.py      Argon2id and the password policy
+  totp.py           authenticator codes and recovery codes
+  crypto.py         token hashes, CSRF tokens, encryption of 2FA secrets
+  ratelimit.py      sliding-window limits in Redis
+  mail.py           invitation and reset e-mails
+  audit.py          audit log entries
+  content.py        editor JSON to HTML, sanitizer, table of contents
+  publishing.py     the draft → review → published workflow and scheduled publishing
+  posts.py          saving posts: revisions, slugs, tags, sources
+  worker.py         background worker (scheduled posts)
+  site_settings.py  shapes of the site-wide settings
+  images.py         checking and re-encoding uploads
+  media.py          the media library and where images are used
+  storage.py        where image files are kept (MEDIA_ROOT)
   headers.py        CSP and security headers
-  database.py       engine, sessions, small column migration
-  models.py, schemas.py, categories.py, seed.py, config.py
+  database.py       engine, sessions, schema version check
+  migrations/       Alembic migrations
+  cli.py            management commands (seed, import-sqlite)
+  models.py, schemas.py, post_schemas.py, categories.py, seed.py, config.py
+panel/              the admin panel (Vite, React, TypeScript, Tiptap), built into panel/dist
+  src/pages/        sign-in, dashboard, posts, editor, media, site, team, account
+  src/editor/       the editor, its custom blocks and the media picker
 frontend/
   index.html, article.html, home.js, article.js, app.js
   illustrations.js  the drawings
   style.css         the comic theme
-scripts/load_test.py
+deploy/postgres/init-db.sh   database roles and grants
+scripts/load_test.py, backup.sh, restore.sh
 tests/
 ```
 
@@ -90,84 +132,124 @@ docker compose up --build
 # http://localhost:8000
 ```
 
-The site and public API work right away with sample articles. To enable the admin API, copy `.env.example` to `.env`, fill in the three admin values (below) and run the command again.
-
-Without Docker:
+This starts PostgreSQL, Redis and the background worker, applies the migrations, adds the sample articles to an empty database and starts the site. Then create the first admin account:
 
 ```bash
+docker compose exec web python -m backend.cli create-admin --email you@example.com --name "Your Name"
+```
+
+Sign in with that e-mail and password; the first sign-in asks you to set up an authenticator app before anything else works. Locally, e-mails (invitations, password resets) are printed to the `web` container's log instead of being sent.
+
+Without Docker for the app (the database still runs in Docker):
+
+```bash
+docker compose up -d db redis                                   # on 127.0.0.1:5432 and :6379
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env
-python -m backend.hash_password                                 # -> ADMIN_PASSWORD_HASH
-python -c "import secrets; print(secrets.token_urlsafe(48))"    # -> JWT_SECRET
-uvicorn backend.main:app --reload
+cp .env.example .env                                            # local URLs are already filled in
+python -c "import secrets; print(secrets.token_urlsafe(48))"    # -> SECRET_KEY in .env
+alembic upgrade head
+python -m backend.cli seed
+python -m backend.cli create-admin --email you@example.com --name "Your Name"
+uvicorn backend.main:create_app --factory --reload
 ```
 
-Writing an article from the command line:
+**The database has two roles.** `psikopedi_migrator` owns the schema and is the only role that can change it; Alembic and maintenance commands use it (`MIGRATION_DATABASE_URL`). The web process connects as `psikopedi_app`, which can only read and write rows (`DATABASE_URL`). `deploy/postgres/init-db.sh` creates both. The app checks at startup that the schema is migrated to the latest revision and refuses to start otherwise.
+
+Moving data from the old SQLite version keeps article ids, so old links still work:
 
 ```bash
-TOKEN=$(curl -s -X POST localhost:8000/api/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"<your password>"}' | jq -r .access_token)
-
-curl -X POST localhost:8000/api/admin/articles \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"title":"Öz Şefkat Nedir?","category":"farkindalik","content":"<p>...</p>"}'
+python -m backend.cli import-sqlite psikopedi.db
 ```
 
-The full API is documented at `/docs` while the server runs.
+The admin panel is at http://localhost:8000/panel. To work on it with hot reload, run `npm run dev` in `panel/` (it proxies the API to port 8000) and open http://localhost:5173/panel/. The Docker image builds it in a separate Node stage.
 
-| Method | Endpoint | Auth | |
+The API can also be used from `/docs` or a script; sign-in takes two steps and every change needs the CSRF token from the response:
+
+```python
+import httpx
+
+c = httpx.Client(base_url="http://localhost:8000")
+ticket = c.post("/api/v1/auth/login", json={"email": "you@example.com", "password": "..."}).json()["ticket"]
+session = c.post("/api/v1/auth/login/2fa", json={"ticket": ticket, "code": input("Code: ")}).json()
+c.headers["X-CSRF-Token"] = session["csrf_token"]
+post = c.post(
+    "/api/v1/admin/posts", json={"title": "Öz Şefkat Nedir?", "category": "farkindalik", "content_html": "<p>...</p>"}
+).json()
+c.post(f"/api/v1/admin/posts/{post['id']}/transition", json={"action": "publish"})  # editors and admins
+```
+
+The full API is documented at `/docs` while the server runs locally.
+
+| Method | Endpoint | Who | |
 |---|---|---|---|
-| GET | `/api/articles?q=&category=&limit=&offset=` | | List, total in `X-Total-Count` |
-| GET | `/api/articles/{id_or_slug}` | | One article, with `reading_minutes` |
-| GET | `/api/categories` | | Categories with counts |
-| POST | `/api/auth/login` | | Username and password to JWT |
-| POST | `/api/admin/articles` | Bearer | Create |
-| PATCH | `/api/admin/articles/{id}` | Bearer | Partial update |
-| DELETE | `/api/admin/articles/{id}` | Bearer | Delete |
+| GET | `/api/articles?q=&category=&limit=&offset=` | anyone | List, total in `X-Total-Count` |
+| GET | `/api/articles/{id_or_slug}` | anyone | One article, with `reading_minutes` |
+| GET | `/api/categories` | anyone | Categories with counts |
+| POST | `/api/v1/auth/login`, `/login/2fa` | anyone | Password, then authenticator or recovery code |
+| GET / POST | `/api/v1/auth/session`, `/logout`, `/sessions`, `/password` | signed in | Current session, sign out, list and end sessions, change password |
+| POST | `/api/v1/auth/password-reset`, `/password-reset/confirm` | anyone | Reset by e-mailed link |
+| POST | `/api/v1/auth/invites/lookup`, `/invites/accept` | anyone with an invite | Accept an invitation |
+| POST | `/api/v1/auth/2fa/setup`, `/2fa/confirm`, `/2fa/recovery-codes` | signed in | Set up 2FA, new recovery codes |
+| GET | `/api/featured`, `/api/tags`, `/api/pages/{slug}`, `/api/settings` | anyone | Featured posts, tags, static pages, site settings |
+| GET | `/media/{id}/{name}-{size}.webp` | anyone | Image files (immutable, sandboxed) |
+| GET / POST / PATCH / DELETE | `/api/v1/admin/media`, `/media/{id}/usage` | team; changes by uploader or editor | Upload, library, alt text and focal point, where used |
+| PUT / DELETE | `/api/v1/auth/avatar` | signed in | Profile picture |
+| GET / POST / PATCH / DELETE | `/api/v1/admin/posts`, `/posts/{id}/transition`, `/posts/{id}/revisions` | author (own drafts), editor (any) | Write, submit, publish, schedule, restore versions, trash |
+| PUT | `/api/v1/admin/featured` | editor | Featured posts in order |
+| GET / POST / PATCH / DELETE / PUT | `/api/v1/admin/categories`, `/tags`, `/pages/{slug}` | editor | Categories, tags, static pages |
+| GET / PUT | `/api/v1/admin/settings/{key}` | admin | Site settings |
+| GET / POST / PATCH | `/api/v1/team/...` | admin | Invite, change role or status, reset 2FA, audit log |
 
 <details>
 <summary>Configuration</summary>
 
 | Variable | Default | |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///psikopedi.db` | Any SQLAlchemy URL |
-| `ADMIN_USERNAME` | | Admin login name |
-| `ADMIN_PASSWORD_HASH` | | From `python -m backend.hash_password` |
-| `JWT_SECRET` | | Random string that signs tokens |
-| `JWT_EXPIRE_MINUTES` | `60` | Token lifetime |
-| `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` | `5` / `300` | Failed logins allowed per IP |
-| `ENABLE_HSTS` | `false` | Turn on behind HTTPS |
+| `ENVIRONMENT` | `local` | `local`, `test`, `staging` or `production`; deployed ones hide `/docs` |
+| `DATABASE_URL` | required | PostgreSQL URL for the app role |
+| `MIGRATION_DATABASE_URL` | | PostgreSQL URL for the schema owner; never set it for the web process |
+| `REDIS_URL` | required | Rate limits and 2FA login tickets |
+| `SECRET_KEY` | required | At least 32 characters; signs CSRF tokens and encrypts 2FA secrets |
+| `PUBLIC_BASE_URL` | `http://localhost:8000` | Used in e-mail links and the Origin check; https when deployed |
+| `SESSION_COOKIE_SECURE` | `true` | `false` only for plain-http local development |
+| `SESSION_HOURS` / `SESSION_REMEMBER_DAYS` | `12` / `14` | Session lifetime without and with "remember me" |
+| `LOGIN_MAX_FAILURES_PER_IP` / `_PER_ACCOUNT` / `LOGIN_WINDOW_SECONDS` | `20` / `10` / `900` | Failed sign-ins allowed before 429 |
+| `MAIL_BACKEND` | `console` | `console`, `memory` (tests) or `smtp`; deployed sites need `smtp` |
+| `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | | Outgoing mail (STARTTLS) |
+| `ENABLE_HSTS` | `false` | Turn on behind HTTPS; required in production |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxies whose `X-Forwarded-For` is trusted |
-| `CORS_ORIGINS` | | Only if the frontend is hosted elsewhere |
-| `SEED_SAMPLE_DATA` | `true` | Sample articles for an empty database |
 
 </details>
 
-**Deploying:** `render.yaml` is a Render Blueprint. Create a Blueprint from the repo and set `ADMIN_PASSWORD_HASH` in the dashboard; the JWT secret is generated for you.
+**Deploying:** production hosting is goal H10 in the plan. Until then the compose file is for local development only.
 
-**Tests:** `pytest` runs 43 tests, each against its own temporary database. CI also runs Ruff, the suite on Python 3.11 to 3.13, a Docker build with a smoke test, and a load test at 100 concurrent requests.
+**Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump` (and, with `BACKUP_MEDIA_DIR`, an archive of the uploaded images); `scripts/restore.sh` restores one into an empty database.
+
+**Tests:** `pytest` runs 297 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. `pytest -m e2e` runs 4 browser tests of the panel with Playwright (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
 
 ## Technical decisions
 
-**SQLite instead of Postgres.** One writer (the admin) and many readers is exactly what SQLite handles well, and WAL mode lets reads continue during a write. It keeps the project to a single container. Everything goes through SQLAlchemy, so moving to Postgres is a `DATABASE_URL` change.
+**PostgreSQL instead of SQLite.** The first version used SQLite: one writer and many readers. The roadmap adds comments, likes and several authors, which means concurrent writes, plus Turkish full-text search and JSON columns. PostgreSQL handles all of that, and its role system lets the web process run without the right to change the schema.
 
-**One admin from environment variables instead of a users table.** The blog has one author. A users table would mean registration, password resets and roles that nothing uses yet. The admin's password is stored only as a bcrypt hash, and the API stays closed until it is set.
+**Migrations as a separate step.** The web process never creates or alters tables. `alembic upgrade head` runs before it starts (the `migrate` service in compose), and the app refuses to start against an older schema, so a forgotten migration fails loudly instead of half-working.
 
-**Short-lived JWTs.** The admin API is stateless, so any instance can verify a token without a session store. Tokens expire after an hour; the trade-off is that there is no server-side logout.
+**Team accounts, no reader accounts.** Readers like and comment without signing in (goal H7), so the site stores almost nothing about them. Only the team signs in, and only by invitation: there is no registration form to attack.
+
+**Server-side sessions instead of JWTs.** The first version issued one-hour JWTs, which cannot be revoked. Sessions live in PostgreSQL (only a hash of the cookie value) and end at once on logout, password change or suspension. The cookie is HttpOnly, so page scripts cannot read it, and uses the `__Host-` prefix, so no subdomain can set it.
+
+**2FA for everyone on the team.** A stolen password alone opens nothing: until an authenticator app is set up, a session can do nothing but set it up. Codes are accepted once, secrets are encrypted at rest, and recovery codes are stored hashed.
 
 **A load test in CI.** An early version deadlocked at about 100 concurrent requests: sync endpoints held their database connection while waiting for a worker thread to serialize the response. Read endpoints now end their transaction before returning, and the CI load test fails on any error so the problem cannot come back silently.
 
 ## Known limitations
 
-- Rate limiting lives in process memory, so it only works with a single instance.
-- On Render's free plan the disk is wiped on every deploy; articles return to the samples unless you attach a disk or use Postgres.
-- There is no admin panel yet; writing happens through the API.
-- Logging out does not revoke a token; it simply expires.
-- Schema changes beyond adding columns would need a real migration tool such as Alembic.
+- Comment moderation arrives with comments (goal H7).
+- Images are stored on the local disk (a Docker volume); an S3-compatible store waits for the hosting decision (goal H10).
+- Animated GIFs become still images (their first frame).
+- Someone who learns the password of an account that has not set up 2FA yet can set it up first. New accounts are asked to set it up right after accepting the invitation.
 
-Next up: an admin panel on top of the existing API, Alembic migrations, and tags.
+Next up: see [PLAN.md](PLAN.md). H6 moves the public site to server-rendered pages with a more blog-like layout.
 
 ## License
 

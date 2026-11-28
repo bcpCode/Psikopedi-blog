@@ -3,11 +3,16 @@
 Usage: python scripts/load_test.py http://127.0.0.1:8000 --concurrency 100 --requests 2000
 
 Exits non-zero if any request fails, so CI catches regressions such as the
-connection pool deadlock this was written for.
+connection pool deadlock this was written for (every request then hangs until
+the timeout). Failures are listed by kind (status code or exception, path,
+time), so a red run says what went wrong. The 30 s timeout is for a single
+request: one uvicorn process with 100 connections on a CI runner has a tail of
+several seconds (one request in 2000 once passed 15 s).
 """
 
 import argparse
 import asyncio
+import collections
 import sys
 import time
 
@@ -18,31 +23,46 @@ PATHS = ["/api/articles", "/api/articles/stresle-basa-cikmanin-yollari", "/api/c
 
 async def run(base: str, concurrency: int, total: int) -> int:
     latencies: list[float] = []
-    errors = 0
+    failures: collections.Counter[str] = collections.Counter()
+    examples: list[str] = []
     sem = asyncio.Semaphore(concurrency)
     limits = httpx.Limits(max_connections=concurrency)
-    async with httpx.AsyncClient(base_url=base, limits=limits, timeout=15, trust_env=False) as client:
+    async with httpx.AsyncClient(base_url=base, limits=limits, timeout=30, trust_env=False) as client:
+        started = time.perf_counter()
 
         async def one(i: int) -> None:
-            nonlocal errors
+            path = PATHS[i % len(PATHS)]
             async with sem:
                 start = time.perf_counter()
                 try:
-                    (await client.get(PATHS[i % len(PATHS)])).raise_for_status()
-                except httpx.HTTPError:
-                    errors += 1
+                    res = await client.get(path)
+                    if res.status_code >= 400:
+                        kind = f"HTTP {res.status_code}"
+                        failures[kind] += 1
+                        examples.append(f"{kind} {path} at {start - started:.1f}s: {res.text[:200]}")
+                except httpx.HTTPError as exc:
+                    kind = type(exc).__name__
+                    failures[kind] += 1
+                    examples.append(
+                        f"{kind} {path} at {start - started:.1f}s after {time.perf_counter() - start:.1f}s: {exc!r}"
+                    )
                 latencies.append(time.perf_counter() - start)
 
-        started = time.perf_counter()
         await asyncio.gather(*(one(i) for i in range(total)))
         elapsed = time.perf_counter() - started
 
     latencies.sort()
     p50 = latencies[len(latencies) // 2] * 1000
     p95 = latencies[int(len(latencies) * 0.95)] * 1000
+    errors = sum(failures.values())
     print(
-        f"concurrency={concurrency} requests={total} rps={total / elapsed:.0f} p50={p50:.0f}ms p95={p95:.0f}ms errors={errors}"
+        f"concurrency={concurrency} requests={total} rps={total / elapsed:.0f} "
+        f"p50={p50:.0f}ms p95={p95:.0f}ms max={latencies[-1] * 1000:.0f}ms errors={errors}"
     )
+    for kind, count in failures.most_common():
+        print(f"  {count} x {kind}")
+    for line in examples[:10]:
+        print(f"  {line}")
     return errors
 
 
