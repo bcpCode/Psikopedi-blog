@@ -28,6 +28,18 @@ services:
       timeout: 3s
       retries: 30
 
+  redis:
+    image: redis:7
+    # Rate-limit counters and 2FA login tickets only; nothing worth persisting.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379" # reachable from this machine only (tests)
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   # One-shot: apply migrations, then add the sample articles to an empty database.
   migrate:
     build: .
@@ -36,9 +48,15 @@ services:
       ENVIRONMENT: local
       DATABASE_URL: postgresql://psikopedi_app:${APP_DB_PASSWORD:-local-app-password}@db:5432/psikopedi
       MIGRATION_DATABASE_URL: postgresql://psikopedi_migrator:${MIGRATOR_PASSWORD:-local-migrator-password}@db:5432/psikopedi
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-local-development-secret-key-do-not-deploy}
+      # Plain http on localhost: the session cookie cannot be Secure here.
+      SESSION_COOKIE_SECURE: "false"
+      PUBLIC_BASE_URL: http://localhost:8000
+      MAIL_BACKEND: console
     env_file:
       - path: .env
-        required: false # the public site works without it; the admin API needs it
+        required: false
     depends_on:
       db:
         condition: service_healthy
@@ -56,6 +74,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
 volumes:
   pgdata:

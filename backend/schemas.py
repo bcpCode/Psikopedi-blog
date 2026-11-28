@@ -1,11 +1,15 @@
 """Request and response models."""
 
+import datetime as dt
 import re
 from datetime import date as Date
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator
 
 from .categories import CATEGORY_SLUGS, DEFAULT_CATEGORY
+from .passwords import MAX_LENGTH as MAX_PASSWORD_LENGTH
+from .permissions import Role, UserStatus
 
 
 def _check_image_url(value: str | None) -> str | None:
@@ -40,7 +44,7 @@ class Input(BaseModel):
 
 class ArticleCreate(Input):
     title: str = Field(min_length=1, max_length=200)
-    author: str = Field(default="Psikopedi", max_length=100)
+    author: str | None = Field(default=None, max_length=100)  # defaults to the signed-in member's name
     date: Date | None = None
     summary: str = Field(default="", max_length=500)
     content: str = ""
@@ -96,12 +100,129 @@ class CategoryOut(BaseModel):
     count: int
 
 
+# --- Team accounts --------------------------------------------------------
+
+Password = Annotated[str, Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)]
+SixDigits = Annotated[str, Field(min_length=6, max_length=8)]
+
+
 class LoginRequest(Input):
+    email: EmailStr
+    password: Password
+    remember: bool = False
+
+
+class SecondFactorRequest(Input):
+    ticket: str = Field(min_length=20, max_length=100)
+    code: SixDigits | None = None
+    recovery_code: str | None = Field(default=None, min_length=16, max_length=24)
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> "SecondFactorRequest":
+        if (self.code is None) == (self.recovery_code is None):
+            raise ValueError("send either code or recovery_code")
+        return self
+
+
+class TokenRequest(Input):
+    token: str = Field(min_length=20, max_length=100)
+
+
+class AcceptInviteRequest(TokenRequest):
+    password: Password
+
+
+class ResetRequest(Input):
+    email: EmailStr
+
+
+class ResetConfirmRequest(TokenRequest):
+    new_password: Password
+
+
+class ChangePasswordRequest(Input):
+    current_password: Password
+    new_password: Password
+
+
+class CodeRequest(Input):
+    code: SixDigits
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
     username: str
-    password: str
+    display_name: str
+    role: Role
+    status: UserStatus
+    totp_enabled: bool
+    created_at: dt.datetime
+    last_login_at: dt.datetime | None
 
 
-class Token(BaseModel):
-    access_token: str
-    token_type: str = "bearer"  # noqa: S105  (an OAuth token type, not a secret)
+class SessionState(BaseModel):
+    """What the panel needs after signing in or on page load."""
+
+    status: Literal["ok", "mfa_setup_required"]
+    user: UserOut
+    csrf_token: str
+
+
+class MfaChallenge(BaseModel):
+    status: Literal["mfa_required"] = "mfa_required"
+    ticket: str
     expires_in: int
+
+
+class TotpSetup(BaseModel):
+    secret: str
+    otpauth_uri: str
+
+
+class RecoveryCodes(BaseModel):
+    recovery_codes: list[str]
+    session: SessionState
+
+
+class SessionOut(BaseModel):
+    id: int
+    current: bool
+    user_agent: str
+    created_at: dt.datetime
+    last_seen_at: dt.datetime
+    expires_at: dt.datetime
+
+
+_USERNAME = r"^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$"
+
+
+class InviteRequest(Input):
+    email: EmailStr
+    display_name: str = Field(min_length=1, max_length=100)
+    role: Role
+    username: str | None = Field(default=None, pattern=_USERNAME)
+
+
+class UserUpdate(Input):
+    display_name: str | None = Field(default=None, min_length=1, max_length=100)
+    role: Role | None = None
+    status: Literal[UserStatus.ACTIVE, UserStatus.SUSPENDED] | None = None
+
+
+class AuditEntry(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: dt.datetime
+    actor_id: int | None
+    action: str
+    target_type: str | None
+    target_id: int | None
+    details: dict[str, Any]
+
+
+class Message(BaseModel):
+    detail: str

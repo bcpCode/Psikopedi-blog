@@ -7,6 +7,7 @@ instead of surfacing later as a broken request.
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,6 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BASE_DIR = Path(__file__).resolve().parents[1]
 
 Environment = Literal["local", "test", "staging", "production"]
+MailBackend = Literal["console", "memory", "smtp"]
 
 MIN_SECRET_LENGTH = 32
 
@@ -34,22 +36,38 @@ class Settings(BaseSettings):
 
     environment: Environment = "local"
 
+    # Where the site is reached, without a trailing slash. Used for links in
+    # e-mails and to check the Origin of state-changing requests.
+    public_base_url: str = "http://localhost:8000"
+
     # Runtime connection, as the least-privileged application role (DML only).
     database_url: str
     # Schema owner, for Alembic and one-off maintenance commands. Never set for the web process.
     migration_database_url: str = ""
-    cors_origins: str = ""
+    # Rate limits and short-lived login state.
+    redis_url: str
 
-    # Admin authentication. Login is disabled until all three are set (fail closed).
-    admin_username: str = ""
-    admin_password_hash: str = ""  # bcrypt hash, see `python -m backend.hash_password`
-    jwt_secret: str = ""
-    jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 60
+    # Signs CSRF tokens and derives the key that encrypts 2FA secrets at rest.
+    # Rotating it signs everyone out and requires 2FA to be set up again.
+    secret_key: str
 
-    # Failed logins allowed per client IP within the window before 429.
-    login_max_attempts: int = 5
-    login_window_seconds: int = 300
+    # Session cookie. `Secure` can only be switched off for local development.
+    session_cookie_secure: bool = True
+    session_hours: int = 12  # without "remember me"
+    session_remember_days: int = 14
+
+    # Failed attempts allowed within the window before 429.
+    login_window_seconds: int = 900
+    login_max_failures_per_ip: int = 20
+    login_max_failures_per_account: int = 10
+
+    # E-mail: "console" prints messages (local), "memory" keeps them (tests), "smtp" sends them.
+    mail_backend: MailBackend = "console"
+    mail_from: str = "Psikopedi <no-reply@localhost>"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
 
     # Send Strict-Transport-Security; enable only when served over HTTPS.
     enable_hsts: bool = False
@@ -61,17 +79,44 @@ class Settings(BaseSettings):
     def _migration_url(cls, value: str) -> str:
         return normalize_database_url(value) if value else value
 
-    @field_validator("jwt_secret")
+    @field_validator("redis_url")
+    @classmethod
+    def _redis_url(cls, value: str) -> str:
+        if not value.startswith(("redis://", "rediss://")):
+            raise ValueError("REDIS_URL must be a redis:// or rediss:// URL")
+        return value
+
+    @field_validator("secret_key")
     @classmethod
     def _secret_long_enough(cls, value: str) -> str:
-        if value and len(value) < MIN_SECRET_LENGTH:
-            raise ValueError(f"JWT_SECRET must be at least {MIN_SECRET_LENGTH} characters")
+        if len(value) < MIN_SECRET_LENGTH:
+            raise ValueError(f"SECRET_KEY must be at least {MIN_SECRET_LENGTH} characters")
         return value
+
+    @field_validator("public_base_url")
+    @classmethod
+    def _base_url(cls, value: str) -> str:
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.netloc or parts.path not in ("", "/"):
+            raise ValueError("PUBLIC_BASE_URL must look like https://example.com (no path)")
+        return value.rstrip("/")
 
     @model_validator(mode="after")
     def _deployed_environments_are_strict(self) -> "Settings":
-        if self.environment == "production" and not self.enable_hsts:
-            raise ValueError("ENABLE_HSTS must be true in production (the site is served over HTTPS)")
+        if self.is_deployed:
+            problems = []
+            if not self.public_base_url.startswith("https://"):
+                problems.append("PUBLIC_BASE_URL must use https")
+            if not self.session_cookie_secure:
+                problems.append("SESSION_COOKIE_SECURE must be true")
+            if self.mail_backend != "smtp" or not self.smtp_host:
+                problems.append("MAIL_BACKEND=smtp and SMTP_HOST are required")
+            if "local" in self.secret_key:
+                problems.append("SECRET_KEY must not be a local development value")
+            if self.environment == "production" and not self.enable_hsts:
+                problems.append("ENABLE_HSTS must be true in production")
+            if problems:
+                raise ValueError(f"{self.environment}: " + "; ".join(problems))
         return self
 
     @property
@@ -79,12 +124,14 @@ class Settings(BaseSettings):
         return self.environment in ("staging", "production")
 
     @property
-    def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+    def public_origin(self) -> str:
+        return self.public_base_url
 
     @property
-    def auth_configured(self) -> bool:
-        return bool(self.admin_username and self.admin_password_hash and self.jwt_secret)
+    def session_cookie_name(self) -> str:
+        # The __Host- prefix makes browsers refuse the cookie unless it is Secure,
+        # host-only and Path=/, so a subdomain can never set or overwrite it.
+        return "__Host-psikopedi_session" if self.session_cookie_secure else "psikopedi_session"
 
 
 @lru_cache

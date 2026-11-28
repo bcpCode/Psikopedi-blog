@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from fastapi import Request
 from sqlalchemy import MetaData, create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -91,3 +92,16 @@ def session_dependency(factory: sessionmaker[Session]):
             db.close()
 
     return get_db
+
+
+async def get_db(request: Request) -> AsyncIterator[Session]:
+    """The request's database session (one per request, shared by all dependencies).
+
+    Read endpoints wrap their queries in `with db.begin()`: ending the
+    transaction returns the connection to the pool before the response is
+    serialized, which for sync endpoints waits for a free worker thread.
+    Holding the connection through that wait exhausted the pool under ~100
+    concurrent requests and deadlocked until the pool timeout.
+    """
+    async for db in request.app.state.get_db():
+        yield db

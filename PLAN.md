@@ -141,8 +141,9 @@ erDiagram
 
 | Tablo | Önemli alanlar | Notlar |
 |---|---|---|
-| `users` | `email` (citext, benzersiz), `password_hash`, `display_name`, `username` (benzersiz), `avatar_media_id`, `role` (`author` · `editor` · `admin`), `status` (`active` · `suspended`), `totp_secret_enc`, `last_login_at` | Yalnızca site ekibi. Okur hesabı yok. |
-| `sessions` | `token_hash` (SHA-256), `user_id`, `created_at`, `expires_at`, `last_seen_at`, `user_agent`, `revoked_at` | Token'ın kendisi saklanmaz. |
+| `users` | `email` (citext, benzersiz), `password_hash`, `display_name`, `username` (benzersiz), `role` (`author` · `editor` · `admin`), `status` (`invited` · `active` · `suspended`), `totp_secret_enc`, `totp_pending_enc`, `totp_last_counter`, `password_changed_at`, `last_login_at` | Yalnızca site ekibi. Okur hesabı yok. `avatar_media_id` H4'te. |
+| `sessions` | `token_hash` (SHA-256), `user_id`, `mfa_verified`, `remember`, `created_at`, `expires_at`, `last_seen_at`, `user_agent`, `revoked_at` | Token'ın kendisi saklanmaz. |
+| `recovery_codes` | `user_id`, `code_hash`, `used_at` | 2FA kurtarma kodları, tek kullanımlık. |
 | `email_tokens` | `purpose` (`invite` · `reset`), `token_hash`, `expires_at`, `used_at` | Tek kullanımlık, kısa ömürlü. |
 | `author_profiles` | `user_id`, `bio`, `social_links` (JSONB) | `/yazar/{username}` sayfası. |
 | `categories` | `slug`, `name`, `description`, `color`, `illustration_key`, `sort_order`, `meta_title`, `meta_description` | Paneldeki yönetim ekranından düzenlenir; mevcut 5 kategori ve çizimleri taşınır. |
@@ -157,7 +158,7 @@ erDiagram
 | `pages` | `slug`, `title`, `content_json`, `content_html`, `updated_at` | Hakkında, İletişim, Gizlilik, Yorum kuralları panelden düzenlenir. |
 | `site_settings` | anahtar/değer (JSONB) | Site başlığı, sosyal hesaplar, ana sayfa düzeni, duyuru bandı. |
 | `post_views_daily` | (`post_id`, `day`), `count` | "En çok okunanlar" için; kişisel veri tutmaz. |
-| `audit_log` | `actor_id`, `action`, `target_type`, `target_id`, `diff` (JSONB), `created_at` | Ekip eylemleri; yalnızca eklenir, yönetici bile silemez. |
+| `audit_log` | `actor_id`, `action`, `target_type`, `target_id`, `details` (JSONB), `created_at` | Ekip eylemleri; yalnızca eklenir, yönetici bile silemez. |
 
 ---
 
@@ -232,17 +233,17 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 **Amaç:** Yazar, editör ve yöneticilerin rol bazlı ve güvenli biçimde çalışabilmesi. Okurlar hesap açmaz; giriş yalnızca ekip içindir. Bu yüzden açık kayıt formu yoktur, ekibe davetle katılınır.
 
 **Davet ve giriş**
-- [ ] Davet: yönetici panelden e-posta ve rol girer; kişiye tek kullanımlık, 48 saat geçerli bir bağlantı gider; kişi parolasını ve 2FA'sını bu bağlantıdan kurar.
-- [ ] Parola en az 12 karakter, üst sınır 128; yaygın parolalar listesine karşı kontrol.
-- [ ] "Şifremi unuttum": tek kullanımlık token, 30 dakika ömür. Yanıt her durumda aynı ("hesap varsa e-posta gönderdik"), böylece hesap varlığı sızmaz.
-- [ ] Giriş: oturum çerezi (K4). Girişte oturum kimliği yenilenir (session fixation'a karşı). "Beni hatırla" 14 gün, aksi halde tarayıcı oturumu.
-- [ ] Parola değişince ve "tüm cihazlardan çık" seçilince diğer oturumlar iptal edilir. Panelde aktif oturumlar listelenir.
-- [ ] Argon2id (K5); bcrypt hash'leri girişte yükseltilir.
-- [ ] TOTP iki aşamalı doğrulama **herkes için zorunlu**; tek kullanımlık kurtarma kodları.
-- [ ] `.env` içindeki tek admin yerine `create-admin` CLI komutu (ilk yönetici için). `ADMIN_*` değişkenleri kaldırılır.
+- [x] Davet: yönetici e-posta, ad ve rol girer; kişiye tek kullanımlık, 48 saat geçerli bir bağlantı gider. Token bağlantının `#` sonrasında: tarayıcı bunu sunucuya hiç göndermez, erişim kayıtlarına düşmez. Kişi parolasını belirler, ardından 2FA kurmadan hiçbir şey yapamaz. Yeniden gönderilen davet eskisini geçersiz kılar.
+- [x] Parola en az 12, en fazla 128 karakter; yaygın parolalar (Türkçe olanlar dahil), tek tip karakterler, yalnızca rakam ve e-posta adını/kullanıcı adını içeren parolalar reddediliyor.
+- [x] "Şifremi unuttum": tek kullanımlık token, 30 dakika ömür; yeni istek eskisini iptal ediyor. Yanıt her durumda aynı, e-posta yanıttan sonra gönderiliyor. Hesap başına saatte en fazla 3 e-posta (sessizce), IP başına 10 istek. Sıfırlama tüm oturumları kapatıyor; 2FA yine gerekiyor.
+- [x] Giriş iki adımlı: parola doğruysa 5 dakikalık bir bilet, sonra doğrulama kodu ya da kurtarma kodu. Oturum çerezi `__Host-` önekli, `HttpOnly`, `Secure`, `SameSite=Lax`. Girişte tarayıcıdaki eski oturum iptal ediliyor (session fixation). "Beni hatırla" 14 gün, aksi halde tarayıcı kapanınca biten çerez ve sunucuda 12 saat.
+- [x] Parola değişince diğer tüm oturumlar kapanıyor, bu tarayıcı yeni token alıyor. Aktif oturumlar listelenip tek tek ya da "diğerlerini kapat" ile sonlandırılabiliyor.
+- [x] Argon2id (K5). Taşınacak eski bcrypt hash'i olmadığı için (tek admin `.env`'deydi) bcrypt desteği eklenmedi; Argon2 parametreleri ileride güçlenirse hash girişte otomatik yenileniyor.
+- [x] TOTP **herkes için zorunlu**: bir kod yalnızca bir kez kabul ediliyor, sırlar `SECRET_KEY`'den türetilen anahtarla şifreli saklanıyor, 10 kurtarma kodu hash'li ve tek kullanımlık. Bilet 5 yanlış koddan sonra geçersiz.
+- [x] `python -m backend.cli create-admin` (ilk yönetici) ve `revoke-sessions`. `ADMIN_*` ve `JWT_*` değişkenleri, PyJWT ve bcrypt kaldırıldı.
 
 **Yetki**
-- [ ] Roller ve izinler tek bir yerde tanımlansın:
+- [x] Roller ve izinler tek bir yerde (`backend/permissions.py`):
 
   | İzin | author | editor | admin |
   |---|:-:|:-:|:-:|
@@ -253,21 +254,25 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
   | Ekip ve rol yönetimi, site ayarları, denetim kaydı | | | ✓ |
 
   Tek kişilik bir ekipte bu kişi `admin` olur; roller ekip büyürse işe yarar.
-- [ ] Nesne düzeyinde kontrol: yazar yalnızca kendi yazısını düzenleyebilir; kontrol sorgu katmanında yapılır, yalnızca arayüzde değil.
+- [x] Nesne düzeyinde kontrol: yazılar artık sahibini (`author_id`) tutuyor; yazar yalnızca kendi yazısını değiştirebiliyor. Kontrol sorguda: başkasının yazısı "yok" gibi 404 dönüyor. (Taslak gelene kadar, H3, yazarın oluşturduğu yazı doğrudan yayına giriyor.)
+- [x] Yönetici kendi rolünü/durumunu değiştiremiyor, son yönetici kaldırılamıyor. Askıya alma oturumları anında kapatıyor; rol değişikliği bir sonraki istekte geçerli. Yönetici başkasının 2FA'sını sıfırlayabiliyor (oturumları kapanır, bir sonraki girişte yeniden kurar).
 
 **Kötüye kullanıma karşı**
-- [ ] Compose'a `redis:7` servisi (sağlık kontrolü ile) ve `REDIS_URL` ayarı.
-- [ ] Redis tabanlı hız sınırı: giriş (IP ve hesap bazında), şifre sıfırlama, davet, ayrıca herkese açık yorum ve beğeni uç noktaları (H7).
-- [ ] CSRF: durum değiştiren her istek için senkronize token (form gizli alanı ya da `X-CSRF-Token` başlığı), ek olarak `SameSite=Lax` ve `Origin` kontrolü.
-- [ ] Denetim kaydı: giriş, başarısız giriş, davet, rol değişikliği, 2FA açma/sıfırlama, parola değişikliği.
+- [x] Compose'a `redis:7` (sağlık kontrolü, kalıcılık kapalı), `REDIS_URL` ayarı; CI'da servis konteyneri.
+- [x] Redis tabanlı kayan pencere hız sınırı: başarısız giriş IP başına 20, hesap başına 10 (15 dk); 2FA kodu kullanıcı başına; sıfırlama isteği; yanlış davet/sıfırlama token'ı IP başına saatte 20. Anahtarlar HMAC'li: Redis'te e-posta ya da IP açık durmuyor. Redis erişilemezse istek 503 ile reddediliyor (sınırsız çalışmıyor). Yorum ve beğeni sınırları H7'de.
+- [x] CSRF: oturuma bağlı token (oturum çerezinin HMAC'i), durum değiştiren her istekte `X-CSRF-Token` başlığı zorunlu. Ayrıca `/api/` altındaki her POST/PATCH/DELETE için `Origin`/`Sec-Fetch-Site` kontrolü: başka siteden gelen istek (giriş dahil, login CSRF'e karşı) 403.
+- [x] Denetim kaydı: giriş, başarısız giriş, 2FA hatası, çıkış, oturum kapatma, davet, davet kabulü, rol/durum değişikliği, 2FA açma/sıfırlama, kurtarma kodu kullanımı, parola değişikliği/sıfırlama, yazı oluşturma/değiştirme/silme. Uygulama rolü kayıtları ekleyip okuyabiliyor, değiştiremiyor ve silemiyor (göçte yetkiyle).
+- [x] Ayarlar: `SECRET_KEY` (≥32 karakter), `PUBLIC_BASE_URL`, oturum ve giriş sınırları, e-posta (`console`/`memory`/`smtp`). Staging ve üretim https, `Secure` çerez, SMTP ve yerel olmayan bir `SECRET_KEY` olmadan açılmıyor.
 
 **Kabul kriterleri**
-- Her korumalı uç nokta için "yetkisiz → 401/403" ve "başka yazarın yazısı → 403/404" testleri var.
-- Herkese açık bir kayıt uç noktası yok (testle: `/api/v1/auth/register` benzeri yollar 404).
-- Bilinmeyen ve bilinen e-postayla giriş/sıfırlama yanıtları içerik ve süre bakımından ayırt edilemiyor (testle).
-- Parola değişikliğinden sonra eski oturum çerezi 401 alıyor (testle).
-- 2FA'sı olmayan hesap paneli açamıyor; 2FA kurulum ekranına yönleniyor.
-- Hız sınırları çok süreçli çalışmada (2 worker) da geçerli (testle).
+- [x] Her korumalı uç nokta için "yetkisiz → 401/403" ve "başka yazarın yazısı → 404" testleri var. Bir test, `/api/v1` altındaki her yolun bir erişim testine bağlı olduğunu kontrol ediyor: yeni bir uç nokta eklenip unutulursa test kırılıyor.
+- [x] Herkese açık bir kayıt uç noktası yok (testle).
+- [x] Bilinmeyen, yanlış parolalı, askıya alınmış ve davetli hesaplarla giriş aynı yanıtı veriyor; bilinmeyen e-postayla giriş, yanlış parolayla girişle aynı sürede (Argon2 her durumda çalışıyor; medyan oranı testle). Sıfırlama yanıtı her durumda aynı içerikte; e-posta yanıttan sonra gidiyor.
+- [x] Parola değişikliğinden ve sıfırlamadan sonra eski oturum çerezi 401 alıyor (testle).
+- [x] 2FA'sı olmayan hesap yalnızca 2FA kurabiliyor; diğer her uç nokta `mfa_setup_required` ile 403. Panelin bu kodu görünce kurulum ekranını açması H5'te.
+- [x] Hız sınırları iki uygulama örneği arasında ortak (testle: başarısız denemeler iki örnekte toplanıyor).
+- [x] Uçtan uca yerelde: `docker compose up`, `create-admin`, giriş, 2FA kurulumu, yazı oluşturma, davet (e-posta loga düşüyor), başka siteden istek reddi, çıkış. 156 test, yük testi sıfır hata, pip-audit ve Trivy temiz.
+- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
 
 ---
 

@@ -1,6 +1,7 @@
-"""Security headers added to every response."""
+"""Security headers on every response, and the Origin check for state-changing API calls."""
 
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 
 # The site loads GSAP and DOMPurify from cdnjs/jsdelivr and fonts from Google.
 # Article images may be any https URL, so img-src stays broad.
@@ -39,6 +40,33 @@ STATIC_HEADERS = {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
 }
+
+
+class OriginCheckMiddleware(BaseHTTPMiddleware):
+    """Refuse state-changing API requests sent by another site.
+
+    Browsers attach Origin (and Sec-Fetch-Site) to cross-site POSTs, so a page
+    elsewhere cannot make a signed-in browser change anything here, nor sign it
+    in to an account of the attacker's choosing (login CSRF). Requests without
+    these headers come from non-browser clients and still need the CSRF token
+    when they use a session.
+    """
+
+    UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+    def __init__(self, app, allowed_origin: str):
+        super().__init__(app)
+        self.allowed_origin = allowed_origin
+
+    async def dispatch(self, request, call_next):
+        if request.method in self.UNSAFE and request.url.path.startswith("/api/"):
+            origin = request.headers.get("origin")
+            fetch_site = request.headers.get("sec-fetch-site")
+            if (origin is not None and origin != self.allowed_origin) or fetch_site == "cross-site":
+                return JSONResponse(
+                    {"detail": {"code": "bad_origin", "message": "İstek başka bir siteden geldi."}}, status_code=403
+                )
+        return await call_next(request)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):

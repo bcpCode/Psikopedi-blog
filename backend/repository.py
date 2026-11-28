@@ -3,7 +3,8 @@
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .models import Article
+from .models import Article, User
+from .permissions import Perm, has_permission
 from .utils import slugify
 
 # Largest value of a PostgreSQL `integer` column; bigger ids cannot exist and
@@ -54,3 +55,11 @@ def unique_slug(db: Session, wanted: str, exclude_id: int | None = None) -> str:
         slug = f"{base}-{k}"
         k += 1
     return slug
+
+
+def editable_article(db: Session, article_id: int, user: User) -> Article | None:
+    """The article if `user` may edit it: any article for editors, only their own for authors."""
+    stmt = select(Article).where(Article.id == article_id).with_for_update()
+    if not has_permission(user.role, Perm.WRITE_ANY_ARTICLE):
+        stmt = stmt.where(Article.author_id == user.id)
+    return db.scalar(stmt)

@@ -11,14 +11,14 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
 from backend import cli
-from backend.config import get_settings
+from backend.config import Settings, get_settings
 from backend.database import SchemaOutOfDate, alembic_config
 from backend.main import create_app
 from backend.models import Article
 from backend.seed import SAMPLE_ARTICLES, seed_if_empty
 from backend.sqlite_import import import_sqlite
 
-from .conftest import APP_URL, OWNER_URL, make_settings, migrate
+from .conftest import APP_URL, OWNER_URL, REDIS_URL, SECRET_KEY, make_settings, migrate
 
 # --- Migrations ------------------------------------------------------------
 
@@ -93,12 +93,28 @@ def test_database_url_spellings_are_normalized(url, expected):
     assert make_settings(database_url=url).database_url == expected
 
 
+DEPLOYED = {"public_base_url": "https://example.com", "mail_backend": "smtp", "smtp_host": "smtp.example.com"}
+
+
+def test_deployed_settings_accept_a_complete_configuration():
+    assert make_settings(environment="production", enable_hsts=True, **DEPLOYED).is_deployed
+
+
 @pytest.mark.parametrize(
     "overrides,message",
     [
         ({"database_url": "sqlite:///psikopedi.db"}, "PostgreSQL"),
-        ({"jwt_secret": "too-short"}, "at least 32"),
-        ({"environment": "production", "enable_hsts": False}, "ENABLE_HSTS"),
+        ({"secret_key": "too-short"}, "at least 32"),
+        ({"redis_url": "http://127.0.0.1:6379"}, "REDIS_URL"),
+        ({"public_base_url": "https://example.com/blog"}, "no path"),
+        ({"environment": "production", **DEPLOYED, "enable_hsts": False}, "ENABLE_HSTS"),
+        ({"environment": "staging", **DEPLOYED, "public_base_url": "http://example.com"}, "https"),
+        ({"environment": "staging", **DEPLOYED, "session_cookie_secure": False}, "SESSION_COOKIE_SECURE"),
+        ({"environment": "staging", **DEPLOYED, "mail_backend": "console"}, "MAIL_BACKEND"),
+        (
+            {"environment": "staging", **DEPLOYED, "secret_key": "local-development-secret-key-do-not-deploy"},
+            "SECRET_KEY",
+        ),
         ({"environment": "nowhere"}, "environment"),
     ],
 )
@@ -113,10 +129,16 @@ def test_invalid_settings_stop_startup(overrides, message):
 @pytest.fixture
 def cli_env(monkeypatch, clean_db):
     def configure(environment="test"):
+        # Only the variables below count, not the developer's .env file.
+        monkeypatch.setitem(Settings.model_config, "env_file", None)
         monkeypatch.setenv("ENVIRONMENT", environment)
         monkeypatch.setenv("DATABASE_URL", APP_URL)
         monkeypatch.setenv("MIGRATION_DATABASE_URL", OWNER_URL)
+        monkeypatch.setenv("REDIS_URL", REDIS_URL)
+        monkeypatch.setenv("SECRET_KEY", SECRET_KEY)
         monkeypatch.setenv("ENABLE_HSTS", "true")
+        for key, value in DEPLOYED.items():
+            monkeypatch.setenv(key.upper(), value)
         get_settings.cache_clear()
 
     yield configure

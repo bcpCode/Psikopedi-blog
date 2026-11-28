@@ -41,7 +41,7 @@ def test_search(client):
 
 
 def test_data_persists_across_app_restarts(make_client, auth_headers, client):
-    created = client.post("/api/admin/articles", json={"title": "Kalıcı Yazı"}, headers=auth_headers).json()
+    created = client.post("/api/v1/admin/articles", json={"title": "Kalıcı Yazı"}, headers=auth_headers).json()
     restarted = make_client()
     assert restarted.get(f"/api/articles/{created['slug']}").status_code == 200
     assert restarted.get("/api/articles").headers["X-Total-Count"] == str(len(SAMPLE_ARTICLES) + 1)
@@ -96,7 +96,7 @@ def test_hsts_when_enabled(make_client):
 
 
 def test_api_docs_are_hidden_when_deployed(make_client):
-    c = make_client(environment="staging")
+    c = make_client(environment="staging", mail_backend="smtp", smtp_host="smtp.example.com")
     assert c.get("/docs").status_code == 404
     assert c.get("/openapi.json").status_code == 404
 

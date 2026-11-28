@@ -1,21 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy.orm import Session
 
 from .. import repository
 from ..categories import CATEGORIES
+from ..database import get_db
 from ..schemas import NO_NUL, ArticleOut, CategoryOut
 
 router = APIRouter(prefix="/api", tags=["articles"])
-
-
-async def get_db(request: Request):
-    # Endpoints below read inside `with db.begin()`: ending the transaction
-    # returns the connection to the pool before the response is serialized,
-    # which for sync endpoints waits for a free worker thread. Holding the
-    # connection through that wait exhausted the pool under ~100 concurrent
-    # requests and deadlocked until the pool timeout.
-    async for db in request.app.state.get_db():
-        yield db
 
 
 @router.get("/articles", response_model=list[ArticleOut])
