@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Sayfa bulunamadı | {{ identity.title }}{% endblock %}
+{% set robots = "noindex" %}
+
+{% block content %}
+<div class="container narrow-wide error-page">
+  <div class="error-art" aria-hidden="true">{{ illustration('kaygi-ve-stres') }}</div>
+  <h1>Bu sayfa bulunamadı</h1>
+  <p class="lead">Aradığın sayfa taşınmış ya da hiç var olmamış olabilir. Aramayı dene ya da son yazılara göz at.</p>
+  {{ ui.search_form(id="hata-arama") }}
+  <p><a class="btn" href="/">{{ ui.icon('arrow-left') }} Ana sayfaya dön</a></p>
+  {% if latest %}
+  <section class="section" aria-labelledby="son">
+    <h2 id="son" class="section-title">Son yazılar</h2>
+    {{ ui.post_grid(latest) }}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

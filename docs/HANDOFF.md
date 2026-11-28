@@ -4,7 +4,7 @@ For a fresh session continuing this project without the earlier conversation. Re
 
 ## Where things stand (one paragraph)
 
-The original repo was a small FastAPI + SQLite blog with a client-rendered comic-style frontend. Over one long session (2026-11-28) it gained a goal-based plan ([PLAN.md](../PLAN.md)) and five completed goals, each on its own local branch, stacked: PostgreSQL with migrations and least-privilege roles (H1), team accounts with mandatory 2FA and server-side sessions (H2), a content model with a draft → review → publish/schedule workflow, Turkish search and revisions (H3), image uploads and a media library (H4), and a React/Tiptap admin panel at `/panel` (H5). Everything passes locally and in GitHub Actions: the branches are pushed and [PR #3](https://github.com/bcpasaoglu/Psikopedi-blog/pull/3) (`h5/panel → main`) is green on every job. Next: H6, the server-rendered public site (T3).
+The original repo was a small FastAPI + SQLite blog with a client-rendered comic-style frontend. Over one long session (2026-11-28) it gained a goal-based plan ([PLAN.md](../PLAN.md)) and five completed goals, each on its own local branch, stacked: PostgreSQL with migrations and least-privilege roles (H1), team accounts with mandatory 2FA and server-side sessions (H2), a content model with a draft → review → publish/schedule workflow, Turkish search and revisions (H3), image uploads and a media library (H4), and a React/Tiptap admin panel at `/panel` (H5). Everything passes locally and in GitHub Actions: the branches are pushed and [PR #3](https://github.com/bcpasaoglu/Psikopedi-blog/pull/3) (`h5/panel → main`) is green on every job. H6 (the server-rendered public site) is done on branch `h6/site` and not yet pushed; its CI run (with the new Lighthouse job) is the next thing to see. Then H7.
 
 ## The user
 
@@ -53,7 +53,8 @@ Earlier e2e runs left test accounts and posts in the local dev database (`psikop
 
 ## How the pieces connect (pointers)
 
-- Reader visibility: `backend/repository.py::is_public` — every public query uses it.
+- Reader visibility: `backend/repository.py::is_public` — every public query uses it, including every page in `routers/site.py`.
+- Public pages: `routers/site.py` → `templates/*.html` (macros in `macros.html`); assets via `templating.Assets` (hashed URLs; CSS parts joined and minified). New page? Add a route before the `/{slug}` catch-all, a template extending `base.html`, and a test in `tests/test_site.py` (plus the URL in the axe list in `tests/e2e/test_site.py`).
 - Saving a post: `routers/admin.py` → `posts.create/update` → `content.render_document` (with `media.resolver`) → nh3 → revision → audit.
 - Publishing: `routers/admin.py::transition` → `checklist.run` (publish/schedule) → `publishing.apply`; scheduled ones via `worker.run_once` → `publishing.publish_due`.
 - Auth: `security.require_session/require_auth/require_permission`; sessions in `sessions.py`; roles in `permissions.py` (mirrored in `panel/src/types.ts::can`, UI only).

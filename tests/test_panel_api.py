@@ -91,7 +91,7 @@ def test_authors_get_403_not_the_checklist(client, make_member):
 def test_preview_link_shows_a_draft_to_anyone(client, auth_headers, make_client):
     post = _post(client, **publishable(title="Henüz Taslak"))
     link = client.post(f"{POSTS}/{post['id']}/preview-link").json()
-    assert link["url"].startswith("https://testserver/article.html?onizleme=")
+    assert link["url"] == f"https://testserver/onizleme/{link['token']}"
     stranger = make_client()
     res = stranger.get(f"/api/preview/{link['token']}")
     assert res.status_code == 200 and res.json()["title"] == "Henüz Taslak"

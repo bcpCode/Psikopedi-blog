@@ -1,0 +1,114 @@
+{# Building blocks shared by the pages. Everything from the database is auto-escaped;
+   only post and page bodies (sanitized with nh3 when saved) and our own SVG files are marked safe. #}
+
+{% macro icon(name) -%}
+{% if name == 'search' -%}
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+{%- elif name == 'chevron' -%}
+<svg class="icon icon-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg>
+{%- elif name == 'arrow' -%}
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+{%- elif name == 'arrow-left' -%}
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+{%- endif %}
+{%- endmacro %}
+
+{% macro chip(category, link=False) -%}
+{% if link -%}
+<a class="chip" href="/kategori/{{ category.slug }}" style="--cat: {{ category.color }}">{{ category.name }}</a>
+{%- else -%}
+<span class="chip" style="--cat: {{ category.color }}">{{ category.name }}</span>
+{%- endif %}
+{%- endmacro %}
+
+{# The post's cover image, or its category's drawing on the category color. #}
+{% macro cover(post, sizes, cls="cover", eager=False, decorative=True) -%}
+{% set img = image(post.cover) %}
+{% set legacy = post.cover_image_url and post.cover_image_url.startswith('/') %}
+<div class="{{ cls }}{% if not img and not legacy %} is-art{% endif %}" style="--cat: {{ post.category.color }}">
+  {% if img %}
+  <picture>
+    <source type="image/webp" srcset="{{ img.webp_srcset }}" sizes="{{ sizes }}">
+    <img src="{{ img.src }}" width="{{ img.width }}" height="{{ img.height }}"
+         alt="{{ '' if decorative else (post.cover_alt or img.alt) }}"
+         style="object-position: {{ (img.focal_x * 100)|round(1) }}% {{ (img.focal_y * 100)|round(1) }}%"
+         {% if eager %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async">
+  </picture>
+  {% elif legacy %}
+  <img src="{{ post.cover_image_url }}" alt="{{ '' if decorative else post.cover_alt }}" {% if not eager %}loading="lazy"{% endif %}>
+  {% else %}
+  <span class="cover-art" aria-hidden="true">{{ illustration(post.category.illustration) }}</span>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro post_meta(post) -%}
+<p class="meta">
+  <time datetime="{{ post.published_at|iso_date }}">{{ post.published_at|date_tr }}</time>
+  <span aria-hidden="true">·</span>
+  <span>{{ post.reading_minutes }} dk okuma</span>
+</p>
+{%- endmacro %}
+
+{# A post in a list. The title link covers the whole card. #}
+{% macro post_card(post, heading="h3", variant="", sizes="(max-width: 760px) 100vw, (max-width: 1080px) 50vw, 380px", eager=False, snippet=None) -%}
+<article class="card {{ variant }}">
+  {{ cover(post, sizes, eager=eager) }}
+  <div class="card-body">
+    {{ chip(post.category) }}
+    <{{ heading }} class="card-title"><a href="/yazi/{{ post.slug }}">{{ post.title }}</a></{{ heading }}>
+    {% if snippet %}
+    <p class="card-excerpt snippet">{{ snippet }}</p>
+    {% elif post.excerpt %}
+    <p class="card-excerpt">{{ post.excerpt }}</p>
+    {% endif %}
+    {{ post_meta(post) }}
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro post_grid(posts, heading="h3", columns="") -%}
+<ul class="card-grid {{ columns }}" role="list">
+  {% for post in posts %}
+  <li>{{ post_card(post, heading=heading) }}</li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro pagination(pager) -%}
+{% if pager and pager.pages > 1 %}
+<nav class="pagination" aria-label="Sayfalar">
+  {% if pager.prev_url %}
+  <a class="btn" href="{{ pager.prev_url }}" rel="prev">{{ icon('arrow-left') }} Önceki</a>
+  {% else %}
+  <span class="btn is-disabled" aria-hidden="true">{{ icon('arrow-left') }} Önceki</span>
+  {% endif %}
+  <span class="pagination-status">Sayfa {{ pager.page }} / {{ pager.pages }}</span>
+  {% if pager.next_url %}
+  <a class="btn" href="{{ pager.next_url }}" rel="next">Sonraki {{ icon('arrow') }}</a>
+  {% else %}
+  <span class="btn is-disabled" aria-hidden="true">Sonraki {{ icon('arrow') }}</span>
+  {% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro breadcrumb(items) -%}
+<nav class="breadcrumb" aria-label="Konum">
+  <ol>
+    <li><a href="/">Ana sayfa</a></li>
+    {% for label, url in items %}
+    <li>{% if url %}<a href="{{ url }}">{{ label }}</a>{% else %}<span aria-current="page">{{ label }}</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+</nav>
+{%- endmacro %}
+
+{% macro search_form(q="", id="arama") -%}
+<form class="search" role="search" action="/ara" method="get">
+  <label for="{{ id }}" class="sr-only">Yazılarda ara</label>
+  {{ icon('search') }}
+  <input id="{{ id }}" type="search" name="q" value="{{ q }}" placeholder="Yazılarda ara…" maxlength="100" autocomplete="off">
+  <button class="btn btn-primary" type="submit">Ara</button>
+</form>
+{%- endmacro %}

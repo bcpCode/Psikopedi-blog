@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Önizleme açılamadı | {{ identity.title }}{% endblock %}
+
+{% block content %}
+<div class="container narrow error-page">
+  <div class="error-art" aria-hidden="true">{{ illustration('uyku-ve-beden') }}</div>
+  <h1>Önizleme bağlantısı geçersiz</h1>
+  <p class="lead">Bağlantının süresi dolmuş ya da yazı silinmiş olabilir. Panelden yeni bir önizleme bağlantısı oluştur.</p>
+  <p><a class="btn" href="/">Ana sayfaya dön</a></p>
+</div>
+{% endblock %}

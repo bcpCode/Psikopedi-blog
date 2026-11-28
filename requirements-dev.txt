@@ -5,3 +5,4 @@ ruff>=0.6
 mypy>=1.13
 pip-audit>=2.7
 playwright>=1.50
+axe-playwright-python>=0.1.4,<0.2
