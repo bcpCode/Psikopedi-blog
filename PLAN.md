@@ -482,7 +482,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [ ] Sosyal önizleme (Facebook Sharing Debugger, LinkedIn Post Inspector) doğru başlık, açıklama ve görsel gösteriyor. Aynı nedenle staging'de (H10) denenecek; etiketler ve görsel adresleri testle doğrulandı (`test_post_page_describes_itself`, `test_drawn_share_images`).
 - [x] Taslak ya da `noindex` bir sayfa sitemap'te yok (testle: `test_sitemap_lists_only_what_should_be_found`).
 - [x] Eski `article.html?id=...` bağlantısı tek adımda 301 ile doğru yazıya gidiyor (testle: `tests/test_site.py::test_old_and_alternative_addresses_redirect`, H6'dan; kimlik, slug ve eski adresler için).
-- [ ] GitHub Actions'ta tüm işler yeşil. H8 dalı henüz itilmedi; CI çalışmadı (Lighthouse 100 kalmalı, JSON-LD blokları CSP hatası vermemeli).
+- [x] GitHub Actions'ta tüm işler yeşil (PR #6, 2026-11-29; ilk çalıştırmadaki `robots.txt` ve gitleaks hataları düzeltildi).
 
 ---
 
@@ -528,7 +528,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - Bir okur sayfası ziyaret edildiğinde sitemiz tarayıcıya hiçbir çerez yazmıyor (Playwright testiyle).
 
 **Kabul durumu (2026-11-29):** çerez testi ✓; ZAP yerelde ✓ (staging'de tekrar); pip-audit, npm audit, Trivy, CodeQL CI'da (H9 dalı push edilince görülecek); ASVS'deki ⚠️ maddeler ve tehdit modelindeki kabul edilen riskler müşteriyle konuşulacak; gizlilik ve yorum kuralları taslakları hazır, footer'da çıkıyor, müşteri onayı ve yayın bekliyor; Observatory, securityheaders.com ve SSL Labs üretim alan adı gerektiriyor (H10).
-- [ ] GitHub Actions'ta tüm işler yeşil.
+- [x] GitHub Actions'ta tüm işler yeşil (PR #7, 2026-11-29).
 
 ---
 

@@ -4,7 +4,7 @@ For a fresh session continuing this project without the earlier conversation. Re
 
 ## Where things stand (as of 2026-11-29)
 
-The original repo was a small FastAPI + SQLite blog with a client-rendered comic-style frontend. It now has a goal-based plan ([PLAN.md](../PLAN.md)) and goals H1–H7 done, each on its own branch, stacked, pushed, each with a green PR:
+The original repo was a small FastAPI + SQLite blog with a client-rendered comic-style frontend. It now has a goal-based plan ([PLAN.md](../PLAN.md)) and goals H1–H9 done and merged into `main`:
 
 | PR | Branch → base | Goals |
 |---|---|---|
@@ -12,7 +12,12 @@ The original repo was a small FastAPI + SQLite blog with a client-rendered comic
 | [#4](https://github.com/bcpasaoglu/Psikopedi-blog/pull/4) | `h6/site → h5/panel` | H6 server-rendered site (Lighthouse CI 100/100/100/100) |
 | [#5](https://github.com/bcpasaoglu/Psikopedi-blog/pull/5) | `h7/interaction → h6/site` | H7 likes and pre-moderated comments |
 
-The user merges them in order (#3, #4, #5); do not merge. **H8 (SEO) is done locally on `h8/seo` (on `h7/interaction`) and H9 (security hardening) on `h9/security` (on `h8/seo`): code, tests, PLAN.md ticks and docs; neither is pushed.** Next: ask the user, then push both and open PR #6 `h8/seo → h7/interaction` and PR #7 `h9/security → h8/seo`, and read CI ([TASKS.md](TASKS.md) T7, T8). 415 tests and 10 browser tests pass. The security review is in [security/](security/) (ASVS L2 checklist, threat model, key rotation, ZAP results). The orchestrator setup ([ORCHESTRATION.md](ORCHESTRATION.md)) was tried for the H8 docs and cancelled by the user on 2026-11-29: the main session writes the code itself.
+| [#6](https://github.com/bcpasaoglu/Psikopedi-blog/pull/6) | `h8/seo → h7/interaction` | H8 SEO |
+| [#7](https://github.com/bcpasaoglu/Psikopedi-blog/pull/7) | `h9/security → h8/seo` | H9 security hardening |
+| [#16](https://github.com/bcpasaoglu/Psikopedi-blog/pull/16) | `h9/security → main` | H6–H9 into `main` (#4–#7 had been merged into their stacked bases) |
+| [#17](https://github.com/bcpasaoglu/Psikopedi-blog/pull/17) | `deps/ci-and-node → main` | Dependabot's GitHub Actions and Node updates (#8–#13) in one commit |
+
+**Lesson from the merge:** stacked PRs merged in order each land on their base branch, not on `main`. Retarget each PR to `main` before merging it, or merge one combined PR. Next goal: H10 (hosting; needs the client's answers, PLAN.md §7), branched from `main`. 415 tests and 10 browser tests pass. The security review is in [security/](security/). The orchestrator setup ([ORCHESTRATION.md](ORCHESTRATION.md)) was tried for the H8 docs and cancelled by the user on 2026-11-29: the main session writes the code itself.
 
 ## The user
 
@@ -39,8 +44,7 @@ export PYTHONUTF8=1
 Check the state is as documented:
 
 ```bash
-git branch -vv                     # h5/panel at c25d806, h6/site bb2159f, h7/interaction 621b934 (all on origin); h8/seo and h9/security have no upstream yet
-git log --oneline h7/interaction..h9/security   # the unpushed H8 and H9 commits
+git log --oneline -3 origin/main   # merge of PR #17 on top of PR #16
 .venv/Scripts/python -m pytest -q  # expect 415 passed, 10 deselected
 .venv/Scripts/python -m pytest -q -m e2e tests/e2e   # expect 10 passed
 .venv/Scripts/alembic check        # "No new upgrade operations detected."

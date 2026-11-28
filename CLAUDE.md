@@ -1,6 +1,6 @@
 # Psikopedi — notes for Claude
 
-A freelance job: turning a small FastAPI demo blog (Turkish psychology blog) into a production blog. The goal-based roadmap is **[PLAN.md](PLAN.md)** (Turkish, goals H0–H11 with acceptance criteria). H1–H5 are pushed and in PR #3 (`h5/panel → main`, CI green, the user merges); H6 is in PR #4 (`h6/site → h5/panel`), H7 in PR #5 (`h7/interaction → h6/site`), all green; H8 (SEO) is done locally on `h8/seo` and H9 (security) on `h9/security`, both with docs and not pushed (ask, then PR #6 `h8/seo → h7/interaction` and PR #7 `h9/security → h8/seo`; TASKS T7, T8). The security review lives in `docs/security/`. The main session writes the code itself (the orchestrator setup in docs/ORCHESTRATION.md was cancelled by the user on 2026-11-29).
+A freelance job: turning a small FastAPI demo blog (Turkish psychology blog) into a production blog. The goal-based roadmap is **[PLAN.md](PLAN.md)** (Turkish, goals H0–H11 with acceptance criteria). H1–H9 are merged into `main` (2026-11-29): PR #3 brought H1–H5; PRs #4–#7 were merged into their stacked base branches, so PR #16 (`h9/security → main`) brought H6–H9; PR #17 took Dependabot's Actions and Node updates. Next goal: H10 (hosting, needs client answers). New goal branches start from `main`. The security review lives in `docs/security/`. The main session writes the code itself (the orchestrator setup in docs/ORCHESTRATION.md was cancelled by the user on 2026-11-29).
 
 **Start here:** [docs/HANDOFF.md](docs/HANDOFF.md), then [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) and [docs/TASKS.md](docs/TASKS.md).
 
@@ -16,7 +16,7 @@ A freelance job: turning a small FastAPI demo blog (Turkish psychology blog) int
 - Talk to the user in **Turkish**. Code, comments, commits and README are in English; PLAN.md is Turkish.
 - The user gave broad permission ("her türlü izine sahipsin") and wants long, thorough, goal-by-goal work. Still ask before pushing to GitHub: the user approved the first push and PR #3 on 2026-11-28; ask again for new branches.
 - Scope decisions the user made: **no reader accounts** (likes and comments are anonymous; comments are pre-moderated), minimal KVKK/legal work, no expert-review machinery, no newsletter. See DECISIONS.md D1–D3.
-- One branch per goal, stacked (`h8/seo` on `h7/interaction` on `h6/site` on `h5/panel` on `h4/media` on …). Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- One branch per goal, now from `main` (everything up to H9 is merged). When stacking PRs, retarget each to `main` before merging, or merge one combined PR (see HANDOFF). Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - When a goal closes: tick its boxes in PLAN.md, update README, and update these docs.
 
 ## Commands (Windows; Bash tool is Git Bash)
