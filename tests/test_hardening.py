@@ -115,6 +115,7 @@ def test_resource_and_permissions_policies(client):
     # Share images may be shown by other sites (RSS readers, social previews).
     og = client.get(re.search(r'property="og:image" content="[^"]*?(/og/[^"?]+)', client.get("/").text).group(1))
     assert og.headers["Cross-Origin-Resource-Policy"] == "cross-origin"
+    assert client.get("/media/yok/yok.jpg").headers["Cross-Origin-Resource-Policy"] == "cross-origin"
 
 
 def test_https_sites_upgrade_requests_and_may_preload_hsts(make_client):

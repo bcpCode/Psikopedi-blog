@@ -295,7 +295,7 @@ _MEDIA_HEADERS = {
     "Cache-Control": "public, max-age=31536000, immutable",
     # Even if something other than an image were here, it could not run or be framed.
     "Content-Security-Policy": "default-src 'none'; sandbox",
-    "Cross-Origin-Resource-Policy": "same-site",
+    # Cross-Origin-Resource-Policy: cross-origin (headers.py), so RSS readers can show the images.
 }
 
 
