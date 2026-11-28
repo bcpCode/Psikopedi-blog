@@ -162,8 +162,10 @@ def category_feed(
 
 @_get("/robots.txt")
 def robots(settings: Settings = Depends(get_settings)):
-    if settings.environment != "production":
-        # Staging, local and test copies are never indexed.
+    if settings.environment == "staging":
+        # A public copy that must never be indexed (it also sends X-Robots-Tag: noindex).
+        # Local and test sites are not reachable from the internet, so they show the real
+        # rules: that is what Lighthouse and the tests check.
         body = "User-agent: *\nDisallow: /\n"
     else:
         body = (
