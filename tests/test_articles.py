@@ -103,7 +103,14 @@ def test_hsts_when_enabled(make_client):
 
 
 def test_api_docs_are_hidden_when_deployed(make_client):
-    c = make_client(environment="staging", mail_backend="smtp", smtp_host="smtp.example.com")
+    c = make_client(
+        environment="staging",
+        mail_backend="smtp",
+        smtp_host="smtp.example.com",
+        bot_check="turnstile",
+        turnstile_site_key="site-key",
+        turnstile_secret_key="secret-key",
+    )
     assert c.get("/docs").status_code == 404
     assert c.get("/openapi.json").status_code == 404
 

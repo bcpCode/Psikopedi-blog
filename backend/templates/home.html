@@ -87,6 +87,16 @@
       </ul>
     </section>
     {% endif %}
+    {% if most_liked %}
+    <section class="side-box">
+      <h2 class="side-title">En çok beğenilenler</h2>
+      <ol class="side-list ranked" role="list">
+        {% for post in most_liked %}
+        <li><a href="/yazi/{{ post.slug }}">{{ post.title }}<span class="side-count"><span aria-hidden="true">♥</span><span class="sr-only">beğeni:</span> {{ post.like_count }}</span></a></li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
     {% if tags %}
     <section class="side-box">
       <h2 class="side-title">Etiketler</h2>

@@ -160,6 +160,11 @@ def archive(db: Session) -> list[tuple[dt.datetime, str, str]]:
     return [(published_at, slug, title) for published_at, slug, title in rows if published_at is not None]
 
 
+def most_liked(db: Session, limit: int = 5) -> list[Post]:
+    stmt = published().where(Post.like_count > 0).order_by(Post.like_count.desc(), Post.published_at.desc())
+    return list(db.scalars(stmt.limit(limit)).unique())
+
+
 def random_slug(db: Session) -> str | None:
     return db.scalar(select(Post.slug).where(is_public()).order_by(func.random()).limit(1))
 

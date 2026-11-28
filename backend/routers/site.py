@@ -21,9 +21,9 @@ from markupsafe import Markup, escape
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import repository
+from .. import comments, repository
 from ..config import Settings, get_settings
-from ..crypto import read_preview_token
+from ..crypto import comment_form_token, read_preview_token
 from ..database import get_db
 from ..models import Category, Page, Post, Tag
 from ..post_schemas import SITE_NAME, _avatar_url
@@ -157,7 +157,16 @@ def home(request: Request, page: int = _page_param(), db: Session = Depends(get_
             latest, total = repository.list_public(db, limit=HOME_LATEST)
             pager = Pager(1, total, HOME_LATEST, "/")
             tags = repository.tag_counts(db)[:15]
-            return render(request, "home.html", featured=featured, latest=latest, pager=pager, tags=tags, **context)
+            return render(
+                request,
+                "home.html",
+                featured=featured,
+                latest=latest,
+                pager=pager,
+                tags=tags,
+                most_liked=repository.most_liked(db),
+                **context,
+            )
         # Later pages continue the list after the first HOME_LATEST posts.
         pager = Pager(page, 0, PER_PAGE, "/")
         offset = HOME_LATEST + (page - 2) * PER_PAGE
@@ -186,6 +195,8 @@ def post_page(
         if post.slug != slug:  # opened by numeric id
             return RedirectResponse(f"/yazi/{post.slug}", status_code=301)
         older, newer = repository.adjacent(db, post)
+        context = site_context(db)
+        close_after = context["site"]["comments"]["close_after_days"]
         return render(
             request,
             "post.html",
@@ -193,8 +204,12 @@ def post_page(
             older=older,
             newer=newer,
             robots=NOINDEX if post.noindex else None,
+            threads=comments.public_threads(db, post.id),
+            comments_open=comments.comments_open(post, close_after),
+            comment_form_token=comment_form_token(settings.secret_key, int(time.time())),
+            bot_site_key=request.app.state.bot_check.site_key,
             **_post_context(post, settings),
-            **site_context(db),
+            **context,
         )
 
 

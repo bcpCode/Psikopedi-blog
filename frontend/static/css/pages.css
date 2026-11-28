@@ -160,6 +160,60 @@
 .post-nav-link.next { grid-column: 2; text-align: right; }
 .post-nav-link.next span { justify-content: flex-end; }
 
+/* Likes and comments (H7) */
+.reactions { margin-top: var(--space-6); display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.like-static { font-weight: 700; }
+.like-button {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding: 0.5rem 1rem;
+  font: 700 0.95rem/1 var(--font-display); color: var(--ink); background: var(--surface); cursor: pointer;
+  border: var(--line); border-radius: 999px; box-shadow: var(--shadow-sm); transition: transform 0.12s ease, background-color 0.12s ease;
+}
+.like-button .icon { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; transition: transform 0.2s ease; }
+.like-button[aria-pressed="true"] { background: #ffe3e8; }
+.like-button[aria-pressed="true"] .icon { fill: var(--accent); transform: scale(1.1); }
+.like-button:hover { transform: translate(-1px, -1px); }
+.like-count { min-width: 2ch; padding: 3px 8px; font-size: 0.85rem; background: var(--surface-alt); border: 1.5px solid var(--ink); border-radius: 999px; }
+.comment-jump { font-weight: 600; display: inline-flex; align-items: center; min-height: var(--tap); }
+
+.comments { margin-top: var(--space-7); scroll-margin-top: var(--space-5); }
+.comments:focus { outline: none; }
+.comments-title { font-size: var(--step-3); font-weight: 800; margin-bottom: var(--space-4); }
+.comments-title .side-count { margin-left: var(--space-2); font-size: var(--step-0); }
+.comments-empty { color: var(--muted); margin-bottom: var(--space-5); }
+.comment-list, .comment-replies { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+.comment-list { margin-bottom: var(--space-6); }
+.comment-list > li > .link-button { margin: var(--space-2) 0 0 var(--space-4); min-height: 36px; }
+.comment-replies { margin: var(--space-3) 0 0 var(--space-6); padding-left: var(--space-4); border-left: 3px solid var(--surface-alt); }
+.comment { padding: var(--space-4) var(--space-5); background: var(--surface); border: var(--line); border-radius: var(--radius); }
+.comment.is-team { background: #fff8d6; }
+.comment-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); font-size: var(--step--1); color: var(--muted); }
+.comment-author { color: var(--ink); font-size: var(--step-0); }
+.team-badge { font: 800 0.7rem/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: #fff; background: var(--ink); border-radius: 999px; padding: 5px 9px; text-decoration: none; }
+a.team-badge:hover { color: var(--sun); }
+.comment-body { overflow-wrap: anywhere; }
+.comment-body a { color: var(--accent); }
+
+.comment-form { padding: var(--space-5); background: var(--surface); border: var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.comment-form h3 { font-size: var(--step-2); margin-bottom: var(--space-3); }
+.comment-form fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.comment-form fieldset:disabled { opacity: 0.55; }
+.comment-form label { font-weight: 700; margin-top: var(--space-2); }
+.comment-form input, .comment-form textarea {
+  width: 100%; min-height: var(--tap); padding: 0.6rem 0.8rem; font: 400 1rem/1.5 var(--font-body); color: var(--ink);
+  background: var(--surface); border: var(--line); border-radius: var(--radius-sm);
+}
+.comment-form textarea { resize: vertical; min-height: 7.5rem; }
+.comment-form .btn { justify-self: start; margin-top: var(--space-3); }
+.form-note { font-size: var(--step--1); color: var(--muted); margin-top: var(--space-2); }
+.form-note a { color: var(--accent); }
+.form-status { margin-top: var(--space-3); font-weight: 700; }
+.form-status:empty { display: none; }
+.replying { padding: var(--space-2) var(--space-3); background: var(--surface-alt); border-radius: var(--radius-sm); font-size: var(--step--1); }
+/* Honeypot: off screen for people, still filled in by naive bots. */
+.hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+.bot-widget:empty { display: none; }
+.ranked { counter-reset: rank; }
+
 /* ── Listings, search, archive, static pages, errors ─── */
 
 .page-header { padding: var(--space-5) 0 var(--space-6); display: grid; gap: var(--space-3); }
@@ -252,4 +306,6 @@
   .author-header { grid-template-columns: 1fr; }
   .footer-grid { grid-template-columns: 1fr; }
   .pagination { gap: var(--space-2); }
+  .comment-replies { margin-left: var(--space-3); }
+  .comment, .comment-form { padding: var(--space-4); }
 }

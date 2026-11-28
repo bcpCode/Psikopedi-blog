@@ -27,6 +27,7 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 - Keeps every saved version of a post, which can be restored; refuses an edit based on an outdated version (409); keeps old addresses working with a 301 after a slug change
 - Renders the editor's JSON on the server and passes all article HTML through an allow-list sanitizer (nh3): aligned and sized images with captions, galleries, callouts, tables, click-to-load YouTube
 - Lets editors choose and order the featured posts for the home page; deleted posts go to a trash and can be restored
+- Lets readers like posts and comment without an account: one like per browser (the server keeps only a keyed hash), comments with a nickname only, every one approved by the team first. Spam is caught by a hidden honeypot field, a minimum time on the page, per-IP limits, Cloudflare Turnstile in production, and flags for rude words, repeated text and link lists; team replies appear with a "Yazar" badge
 - Accepts image uploads only after re-encoding them from pixels: the format is read from the file's bytes, camera data and GPS position are dropped, oversized and crafted files are refused. Each image gets 480/960/1600 px WebP, a JPEG or PNG fallback and a 1200x630 social preview cut around a chosen focal point
 - Keeps a shared media library with alt text, captions and credits; an image still shown by a post, page or avatar cannot be deleted; articles show library images as responsive `<picture>` elements and never load images from other sites
 - Signs the site team in with an Argon2id password and a required authenticator-app code (TOTP), with one-time recovery codes; readers need no account
@@ -233,7 +234,7 @@ The full API is documented at `/docs` while the server runs locally.
 
 **Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump` (and, with `BACKUP_MEDIA_DIR`, an archive of the uploaded images); `scripts/restore.sh` restores one into an empty database.
 
-**Tests:** `pytest` runs 327 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. `pytest -m e2e` runs 8 browser tests with Playwright: the site with JavaScript turned off, an axe accessibility scan of eight pages at desktop and phone sizes, and the panel (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, Lighthouse on mobile settings (performance ≥ 90, accessibility and best practices ≥ 95, SEO 100), the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
+**Tests:** `pytest` runs 361 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. `pytest -m e2e` runs 9 browser tests with Playwright: a reader liking and commenting while an editor approves and replies in the panel, the site with JavaScript turned off, an axe accessibility scan of eight pages at desktop and phone sizes, and the panel (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, Lighthouse on mobile settings (performance ≥ 90, accessibility and best practices ≥ 95, SEO 100), the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
 
 ## Technical decisions
 
@@ -253,14 +254,14 @@ The full API is documented at `/docs` while the server runs locally.
 
 ## Known limitations
 
-- Comment moderation arrives with comments (goal H7).
+- "One like per browser" is not "one per person": clearing site data allows another like. The panel warns about posts with unusually many likes.
 - Images are stored on the local disk (a Docker volume); an S3-compatible store waits for the hosting decision (goal H10).
 - Animated GIFs become still images (their first frame).
 - Someone who learns the password of an account that has not set up 2FA yet can set it up first. New accounts are asked to set it up right after accepting the invitation.
 
 - No dark mode yet; the colors are design tokens, so it is a CSS change when wanted.
 
-Next up: see [PLAN.md](PLAN.md). H7 adds anonymous likes and pre-moderated comments, H8 SEO (structured data, sitemap, RSS).
+Next up: see [PLAN.md](PLAN.md). H8 adds SEO (structured data, sitemap, RSS), H9 the security review, H10 hosting.
 
 ## License
 

@@ -12,6 +12,19 @@
 </ol>
 {%- endmacro %}
 
+{% macro comment_item(c) -%}
+<article class="comment{% if c.is_team %} is-team{% endif %}" id="yorum-{{ c.id }}">
+  <p class="comment-meta">
+    <strong class="comment-author">{{ c.author_name }}</strong>
+    {% if c.is_team %}
+    {% if c.user and c.user.username %}<a class="team-badge" href="/yazar/{{ c.user.username }}">Yazar</a>{% else %}<span class="team-badge">Yazar</span>{% endif %}
+    {% endif %}
+    <time datetime="{{ c.created_at|iso_date }}">{{ c.created_at|date_tr }}</time>
+  </p>
+  <div class="comment-body">{{ c.body|comment_html }}</div>
+</article>
+{%- endmacro %}
+
 {% block content %}
 <div class="reading-progress" aria-hidden="true"><span data-progress></span></div>
 {% if preview %}
@@ -96,6 +109,17 @@
       <p class="disclaimer" role="note">Bu yazı kişisel okumalara dayanır, bilgi amaçlıdır; profesyonel destek yerine geçmez. Zor bir dönemden geçiyorsan bir uzmana başvurmaktan çekinme.</p>
 
       {% if not preview %}
+      <div class="reactions">
+        <p class="like-static" data-like-static><span aria-hidden="true">♥</span> {{ post.like_count }} beğeni</p>
+        <button class="like-button" type="button" data-like="{{ post.id }}" aria-pressed="false" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20c-5-3.4-8-6.3-8-9.6C4 7.9 5.9 6 8.3 6c1.6 0 2.9.8 3.7 2.1C12.8 6.8 14.1 6 15.7 6 18.1 6 20 7.9 20 10.4c0 3.3-3 6.2-8 9.6z"/></svg>
+          <span data-like-label>Beğen</span>
+          <span class="like-count" data-like-count>{{ post.like_count }}</span>
+        </button>
+        <a class="comment-jump" href="#yorumlar">{{ post.comment_count }} yorum</a>
+        <p class="sr-only" aria-live="polite" data-like-status></p>
+      </div>
+
       <section class="share" aria-labelledby="paylas">
         <h2 id="paylas" class="share-title">Paylaş</h2>
         <ul class="share-list" role="list">
@@ -122,6 +146,63 @@
           {% endif %}
         </div>
       </aside>
+
+      {% if not preview %}
+      {% set page_slugs = static_pages|map(attribute=0)|list %}
+      <section class="comments" id="yorumlar" aria-labelledby="yorumlar-baslik" tabindex="-1">
+        <h2 id="yorumlar-baslik" class="comments-title">Yorumlar <span class="side-count">{{ post.comment_count }}</span></h2>
+        {% if threads %}
+        <ol class="comment-list" role="list">
+          {% for thread in threads %}
+          <li>
+            {{ comment_item(thread.comment) }}
+            {% if thread.replies %}
+            <ol class="comment-replies" role="list">
+              {% for answer in thread.replies %}
+              <li>{{ comment_item(answer) }}</li>
+              {% endfor %}
+            </ol>
+            {% endif %}
+            {% if comments_open %}
+            <button class="link-button" type="button" data-reply-to="{{ thread.comment.id }}" data-reply-name="{{ thread.comment.author_name }}" hidden>Yanıtla</button>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <p class="comments-empty">Henüz yorum yok.{% if comments_open %} İlk yorumu sen yaz.{% endif %}</p>
+        {% endif %}
+
+        {% if comments_open %}
+        <form class="comment-form" data-comment-form data-post="{{ post.id }}" data-bot-key="{{ bot_site_key }}" aria-labelledby="yorum-yaz">
+          <h3 id="yorum-yaz">Yorum yaz</h3>
+          <noscript><p class="form-note">Yorum göndermek için JavaScript gerekiyor (robot koruması). Yorumları okumak için gerekmiyor.</p></noscript>
+          <fieldset data-comment-fields disabled>
+            <legend class="sr-only">Yorum formu</legend>
+            <p class="replying" data-replying hidden><span data-replying-text></span> <button class="link-button" type="button" data-reply-cancel>Vazgeç</button></p>
+            <label for="yorum-ad">Takma ad</label>
+            <input id="yorum-ad" name="name" maxlength="40" required autocomplete="nickname">
+            <label for="yorum-metin">Yorumun</label>
+            <textarea id="yorum-metin" name="body" maxlength="2000" rows="5" required></textarea>
+            <div class="hp">
+              <label for="yorum-web">Bu alanı boş bırak</label>
+              <input id="yorum-web" name="website" tabindex="-1" autocomplete="off">
+            </div>
+            <input type="hidden" name="form_token" value="{{ comment_form_token }}">
+            <input type="hidden" name="parent_id" value="">
+            <div class="bot-widget" data-bot-widget></div>
+            <p class="form-note">Yorumlar ekip onayladıktan sonra yayınlanır ve herkese açıktır; kendinle ilgili özel bilgileri paylaşmamanı öneririz. E-posta istemiyoruz.
+              {% if "yorum-kurallari" in page_slugs %}<a href="/yorum-kurallari">Yorum kuralları</a>.{% endif %}
+              Yorumunun silinmesini istersen {% if "iletisim" in page_slugs %}<a href="/iletisim">iletişim sayfasından</a>{% else %}bize{% endif %} yazman yeterli.</p>
+            <button class="btn btn-primary" type="submit">Gönder</button>
+          </fieldset>
+          <p class="form-status" role="status" aria-live="polite" data-comment-status></p>
+        </form>
+        {% else %}
+        <p class="comments-empty">Bu yazı yeni yorumlara kapalı.</p>
+        {% endif %}
+      </section>
+      {% endif %}
 
       {% if older or newer %}
       <nav class="post-nav" aria-label="Diğer yazılar">

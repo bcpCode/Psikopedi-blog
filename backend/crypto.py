@@ -65,6 +65,31 @@ def read_preview_token(secret_key: str, token: str, now: float) -> int | None:
     return int(parts[0])
 
 
+def visitor_key(secret_key: str, visitor: str) -> str:
+    """What the database stores for a reader's browser: a keyed hash of the hash the browser sent.
+
+    The browser keeps a random id and sends only its SHA-256; the HMAC means the
+    stored value cannot be matched to anything a browser holds without SECRET_KEY.
+    """
+    return hmac.new(_derive(secret_key, b"like-visitor"), visitor.encode(), hashlib.sha256).hexdigest()
+
+
+def comment_form_token(secret_key: str, issued: int) -> str:
+    """Put into the comment form when the page is rendered; tells how long the form was open."""
+    mac = hmac.new(_derive(secret_key, b"comment-form"), str(issued).encode(), hashlib.sha256).digest()[:12]
+    return f"{issued}.{base64.urlsafe_b64encode(mac).decode()}"
+
+
+def read_comment_form_token(secret_key: str, token: str) -> int | None:
+    """When the form was rendered (Unix time), if the token is genuine."""
+    issued, _, mac = token.partition(".")
+    if not issued.isdigit() or len(issued) > 12:
+        return None
+    if not hmac.compare_digest(comment_form_token(secret_key, int(issued)), token):
+        return None
+    return int(issued)
+
+
 class SecretBox:
     """Encrypts small secrets (TOTP seeds) with a key derived from SECRET_KEY."""
 

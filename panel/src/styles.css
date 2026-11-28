@@ -301,3 +301,16 @@ ins { background: #c8f2c2; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Comment moderation */
+.comment-queue { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
+.comment-card { margin: 0; display: grid; gap: .5rem; }
+.comment-card.is-flagged { border-color: var(--accent); }
+.comment-card .check { display: inline-flex; gap: .5rem; align-items: center; margin: 0; }
+.comment-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.comment-on { margin: 0; font-size: .85rem; }
+.comment-parent { margin: 0; padding: .4rem .7rem; border-left: 3px solid var(--soft); color: var(--muted); font-size: .85rem; }
+.comment-reply { display: grid; gap: .4rem; }
+.badge-flag { background: #ffe0d6; }
+.warning { background: #fff3c4; border: 2px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; }
+.warning ul { margin: .4rem 0 0; }
