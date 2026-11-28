@@ -355,6 +355,8 @@ export function PostEditor({ id }: { id: number | null }) {
           />
         </section>
 
+        {post && <LinkSuggestions postId={post.id} />}
+
         <section className="card">
           <TextInput
             label="Adres (slug)"
@@ -758,5 +760,31 @@ function RevisionsModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+function LinkSuggestions({ postId }: { postId: number }) {
+  const [items] = useLoad(() => api.get<{ id: number; title: string; url: string }[]>(`/api/v1/admin/posts/${postId}/link-suggestions`), [postId]);
+  const toast = useToast();
+  if (!items?.length) return null;
+  return (
+    <section className="card">
+      <h2>İlgili yazılara bağlantı ver</h2>
+      <p className="muted">Ortak etiketi ya da kategorisi olan yazılar. Bağlantıyı kopyala, metinde bir kelimeyi seçip 🔗 düğmesiyle ekle.</p>
+      <ul className="post-mini">
+        {items.map((item) => (
+          <li key={item.id}>
+            <span>{item.title}</span>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => void navigator.clipboard.writeText(item.url).then(() => toast(`${item.url} kopyalandı.`))}
+            >
+              Bağlantıyı kopyala
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

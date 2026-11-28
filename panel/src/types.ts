@@ -13,6 +13,8 @@ export interface User {
   totp_enabled: boolean;
   created_at: string;
   last_login_at: string | null;
+  bio: string;
+  website: string;
 }
 
 export interface SessionState {

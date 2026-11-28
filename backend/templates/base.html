@@ -15,7 +15,31 @@
   <link rel="preload" href="{{ asset('fonts/inter-var.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ css_url() }}">
   <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
   <meta name="theme-color" content="#fff8ec">
+  {% set meta = meta or {} %}
+  {# Open Graph and Twitter Card: what share previews show. #}
+  <meta property="og:site_name" content="{{ identity.title }}">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:type" content="{{ meta.type or 'website' }}">
+  <meta property="og:title" content="{{ meta.title or self.title() }}">
+  <meta property="og:description" content="{{ self.description() }}">
+  {% if meta.url %}<meta property="og:url" content="{{ meta.url }}">{% endif %}
+  <meta property="og:image" content="{{ meta.image or share_image(identity) }}">
+  <meta property="og:image:width" content="{{ (meta.image_size or (1200, 630))[0] }}">
+  <meta property="og:image:height" content="{{ (meta.image_size or (1200, 630))[1] }}">
+  <meta property="og:image:alt" content="{{ meta.image_alt or identity.title }}">
+  {% if meta.published %}
+  <meta property="article:published_time" content="{{ meta.published }}">
+  <meta property="article:modified_time" content="{{ meta.modified }}">
+  <meta property="article:section" content="{{ meta.section }}">
+  {% for tag in meta.tags or [] %}<meta property="article:tag" content="{{ tag }}">
+  {% endfor %}
+  {% endif %}
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="application/rss+xml" title="{{ identity.title }}" href="/rss.xml">
+  {% if feed %}<link rel="alternate" type="application/rss+xml" title="{{ feed[0] }}" href="{{ feed[1] }}">{% endif %}
+  {{ ld_html or "" }}
   <script type="module" src="{{ asset('js/site.js') }}"></script>
   {% block head %}{% endblock %}
 </head>
@@ -101,6 +125,7 @@
         <ul>
           <li><a href="/arsiv">Arşiv</a></li>
           <li><a href="/ara">Arama</a></li>
+          <li><a href="/rss.xml">RSS</a></li>
           {% for slug, title in static_pages %}
           <li><a href="/{{ slug }}">{{ title }}</a></li>
           {% endfor %}

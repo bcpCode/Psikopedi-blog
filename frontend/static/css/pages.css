@@ -149,6 +149,7 @@
 .author-box { margin-top: var(--space-7); display: flex; align-items: center; gap: var(--space-4); padding: var(--space-5); background: var(--surface); border: var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
 .author-label { font: 700 0.75rem/1 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .author-name { font: 800 var(--step-2)/1.2 var(--font-display); margin: 4px 0 6px; }
+.author-bio { color: var(--ink-soft); margin-bottom: var(--space-2); max-width: 60ch; }
 .author-box a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-weight: 600; }
 .author-box a .icon { width: 16px; height: 16px; }
 

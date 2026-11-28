@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .. import audit, checklist, posts, publishing, repository
+from .. import audit, checklist, posts, publishing, repository, views
 from ..config import Settings, get_settings
 from ..crypto import preview_token
 from ..database import get_db
@@ -324,6 +324,25 @@ def set_featured(payload: FeaturedRequest, auth: Auth = Depends(editor_only), db
     db.commit()
     rows = db.scalars(select(Post).where(Post.is_featured).order_by(Post.featured_rank)).unique()
     return [AdminPostListItem.of(p) for p in rows]
+
+
+@router.get("/posts/{post_id}/link-suggestions")
+def link_suggestions(post_id: PostId, auth: Auth = Depends(can_write), db: Session = Depends(get_db)):
+    """Published posts to link to from this one (internal links help readers and search engines)."""
+    with db.begin():
+        post = _post_or_404(db, post_id, auth)
+        return [{"id": p.id, "title": p.title, "url": f"/yazi/{p.slug}"} for p in repository.link_suggestions(db, post)]
+
+
+@router.get("/stats/reads")
+def reads(auth: Auth = Depends(can_write), db: Session = Depends(get_db)):
+    """Most read posts of the last 30 days (counted without cookies; see views.py)."""
+    with db.begin():
+        top = views.most_read(db, limit=10)
+        return {
+            "days": views.WINDOW_DAYS,
+            "posts": [{"id": p.id, "title": p.title, "slug": p.slug, "reads": n} for p, n in top],
+        }
 
 
 @router.get("/stats")

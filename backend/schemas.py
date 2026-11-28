@@ -98,6 +98,8 @@ class UserOut(BaseModel):
     totp_enabled: bool
     created_at: dt.datetime
     last_login_at: dt.datetime | None
+    bio: str = ""
+    website: str = ""
 
 
 class SessionState(BaseModel):
@@ -141,6 +143,21 @@ class InviteRequest(Input):
     display_name: str = Field(min_length=1, max_length=100)
     role: Role
     username: str | None = Field(default=None, pattern=_USERNAME)
+
+
+class ProfileUpdate(Input):
+    """What a team member may change about themselves; shown on their public author page."""
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=100)
+    bio: str | None = Field(default=None, max_length=300)
+    website: str | None = Field(default=None, max_length=300)
+
+    @field_validator("website")
+    @classmethod
+    def _https(cls, value: str | None) -> str | None:
+        if value and not value.startswith("https://"):
+            raise ValueError("must be an https URL")
+        return value
 
 
 class UserUpdate(Input):

@@ -23,6 +23,7 @@ from starlette.types import Scope
 from .comments import render as comment_html
 from .config import BASE_DIR
 from .media import ref as media_ref
+from .seo import site_image
 
 STATIC_DIR = BASE_DIR / "frontend" / "static"
 TEMPLATE_DIR = Path(__file__).parent / "templates"
@@ -143,6 +144,7 @@ def make_templates(assets: Assets, base_url: str) -> Jinja2Templates:
         image=image,
         current_year=current_year,
         base_url=base_url,
+        share_image=lambda identity: site_image(base_url, identity),
     )
     env.filters.update(date_tr=date_tr, iso_date=iso_date, comment_html=comment_html)
     return templates

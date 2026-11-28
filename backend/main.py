@@ -20,10 +20,16 @@ from . import repository
 from .botcheck import TURNSTILE_ORIGIN, make_bot_check
 from .config import Settings, get_settings
 from .database import ensure_schema_is_current, make_engine, make_session_factory, session_dependency
-from .headers import OriginCheckMiddleware, SecurityHeadersMiddleware, SiteGZipMiddleware, site_csp
+from .headers import (
+    CanonicalHostMiddleware,
+    OriginCheckMiddleware,
+    SecurityHeadersMiddleware,
+    SiteGZipMiddleware,
+    site_csp,
+)
 from .mail import Mailer
 from .ratelimit import RateLimiter
-from .routers import admin, articles, auth, interaction, media, moderation, panel, site, taxonomy, team
+from .routers import admin, articles, auth, feeds, interaction, media, moderation, panel, site, taxonomy, team
 from .storage import LocalStorage
 from .templating import IMMUTABLE, STATIC_DIR, Assets, CachedStaticFiles, make_templates
 
@@ -125,8 +131,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_middleware(OriginCheckMiddleware, allowed_origin=settings.public_origin)
     turnstile = TURNSTILE_ORIGIN if settings.bot_check == "turnstile" else None
-    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.enable_hsts, site_policy=site_csp(turnstile))
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        hsts=settings.enable_hsts,
+        site_policy=site_csp(turnstile),
+        noindex=settings.environment == "staging",
+    )
     app.add_middleware(SiteGZipMiddleware, minimum_size=1000)
+    if settings.is_deployed:
+        app.add_middleware(CanonicalHostMiddleware, base_url=settings.public_base_url)  # outermost
 
     @app.get("/api/health", tags=["health"])
     def health():
@@ -150,5 +163,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Response(body, media_type="text/css; charset=utf-8", headers={"Cache-Control": IMMUTABLE})
 
     app.mount("/static", CachedStaticFiles(directory=str(STATIC_DIR)), name="static")
+    app.include_router(feeds.router)
     app.include_router(site.router)  # last: it ends with a catch-all for static pages
     return app

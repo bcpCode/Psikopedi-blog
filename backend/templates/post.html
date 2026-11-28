@@ -31,7 +31,7 @@
 <div class="container narrow"><p class="preview-note" role="status">Önizleme: bu yazı henüz okurlara açık olmayabilir.</p></div>
 {% endif %}
 
-<article class="post">
+<article class="post"{% if not preview %} data-view="{{ post.id }}"{% endif %}>
   <header class="post-header container narrow">
     {{ ui.breadcrumb([(post.category.name, "/kategori/" ~ post.category.slug), (post.title, None)]) }}
     {{ ui.chip(post.category, link=True) }}
@@ -141,6 +141,7 @@
         <div>
           <p class="author-label">Yazan</p>
           <p class="author-name">{{ author_name }}</p>
+          {% if post.author and post.author.bio %}<p class="author-bio">{{ post.author.bio }}</p>{% endif %}
           {% if post.author and post.author.username %}
           <a href="/yazar/{{ post.author.username }}">Tüm yazıları {{ ui.icon('arrow') }}</a>
           {% endif %}

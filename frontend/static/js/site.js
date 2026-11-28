@@ -269,3 +269,15 @@ if (form) {
     }
   });
 }
+
+// --- Reads -----------------------------------------------------------------
+// One small request once the post has been open for a few seconds (bots that
+// run no scripts and readers who leave at once are not counted). No cookie.
+
+const viewed = document.querySelector('[data-view]');
+if (viewed) {
+  setTimeout(() => {
+    if (document.visibilityState !== 'visible') return;
+    fetch(`/api/posts/${viewed.dataset.view}/view`, { method: 'POST', keepalive: true }).catch(() => {});
+  }, 4000);
+}
