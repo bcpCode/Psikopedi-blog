@@ -43,6 +43,11 @@ def test_like_comment_and_moderate(page, server, post_slug, make_member):
     assert "Bu yazı çok işime yaradı." not in page.locator("#yorumlar").inner_text()  # waiting for the team
     assert page.get_by_label("Takma ad").input_value() == "Meraklı Okur"  # remembered for next time
 
+    # A reader who browsed, liked and commented has no cookie from this site (no consent banner needed).
+    for url in ("/", "/kategori/iliskiler", "/ara?q=uyku", "/arsiv", "/yok-boyle"):
+        page.goto(url)
+    assert page.context.cookies() == []
+
     editor = make_member("editor")
     _sign_in(page, editor)
     page.get_by_role("navigation", name="Panel menüsü").get_by_role("link", name="Yorumlar").click()

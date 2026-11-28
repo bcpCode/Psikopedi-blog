@@ -122,6 +122,17 @@ def render(title: str, kicker: str, color: str, drawing: str, site_name: str) ->
     return out.getvalue()
 
 
+# Bump when the drawing itself changes (layout, fonts, colors in this file), so share
+# images cached for a year under the old ?v= address are drawn again.
+DESIGN_VERSION = "1"
+DEFAULT_TAGLINE = "Zihnini anlamanın en samimi hâli"
+
+
+def site_tagline(identity: dict) -> str:
+    """The line drawn on the site's share image: the site's tagline, or ours."""
+    return identity.get("tagline") or DEFAULT_TAGLINE
+
+
 def version(*parts: str) -> str:
     """Changes when anything drawn changes, so share images can be cached for a long time."""
-    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:12]
+    return hashlib.sha256("\x1f".join((DESIGN_VERSION, *parts)).encode()).hexdigest()[:12]

@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     turnstile_site_key: str = ""
     turnstile_secret_key: str = ""
 
+    # Where security problems are reported, for /.well-known/security.txt (RFC 9116):
+    # an e-mail address or an https:// URL. Without it the file is not served.
+    security_contact: str = ""
+
     # Processed uploads (a Docker volume in compose; see storage.py).
     media_root: Path = BASE_DIR / "media"
     uploads_per_hour: int = 60  # per team member

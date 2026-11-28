@@ -32,7 +32,7 @@ def _iso(value: dt.datetime | None) -> str | None:
 
 
 def site_image(base: str, identity: dict) -> str:
-    return f"{base}/og/site.jpg?v={og.version(identity['title'], identity['tagline'])}"
+    return f"{base}/og/site.jpg?v={og.version(identity['title'], og.site_tagline(identity))}"
 
 
 def post_image(base: str, post: Post, site_name: str) -> tuple[str, str, int, int]:

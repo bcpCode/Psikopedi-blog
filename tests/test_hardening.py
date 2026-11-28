@@ -4,13 +4,13 @@ import datetime as dt
 import logging
 import re
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend import worker
+from backend import default_pages, og, worker
 from backend.headers import REPORT_PATH
 from backend.logs import redact
-from backend.models import EmailToken, UserSession
+from backend.models import EmailToken, Page, UserSession
 from backend.templating import focal_classes
 
 from .conftest import APP_URL, BASE_URL, make_settings, sign_in
@@ -229,3 +229,48 @@ def test_queries_have_a_time_limit(clean_db):
             assert conn.exec_driver_sql("SHOW statement_timeout").scalar() == "15s"
     finally:
         engine.dispose()
+
+
+# --- Privacy, comment rules, security.txt ------------------------------------
+
+
+def test_default_pages_are_added_once_and_never_overwritten(client, clean_db):
+    with Session(clean_db) as db:
+        assert default_pages.add_missing(db) == ["gizlilik", "yorum-kurallari", "guvenlik"]
+        db.commit()
+        db.execute(update(Page).where(Page.slug == "gizlilik").values(title="Gizlilik politikamız"))
+        db.commit()
+        assert default_pages.add_missing(db) == []
+        db.commit()
+        assert db.scalar(select(Page.title).where(Page.slug == "gizlilik")) == "Gizlilik politikamız"
+    privacy = client.get("/gizlilik")
+    assert privacy.status_code == 200 and "localStorage" in privacy.text and "Turnstile" in privacy.text
+    assert "[" not in re.sub(r"<[^>]+>", "", privacy.text.split("<main")[1].split("</main>")[0])  # no placeholders
+    footer = client.get("/").text.split("<footer")[1]
+    assert 'href="/gizlilik"' in footer and 'href="/yorum-kurallari"' in footer
+    post = client.get("/yazi/kaygi-ve-uyku-iliskisi").text
+    assert 'href="/yorum-kurallari"' in post  # next to the comment form
+
+
+def test_security_txt(make_client, clean_db):
+    assert make_client().get("/.well-known/security.txt").status_code == 404  # no contact configured
+    c = make_client(security_contact="guvenlik@example.com")
+    res = c.get("/.well-known/security.txt")
+    assert res.status_code == 200 and res.headers["content-type"].startswith("text/plain")
+    fields = dict(line.split(": ", 1) for line in res.text.strip().splitlines())
+    assert fields["Contact"] == "mailto:guvenlik@example.com"
+    assert fields["Canonical"] == f"{BASE_URL}/.well-known/security.txt"
+    expires = dt.datetime.strptime(fields["Expires"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.UTC)
+    assert dt.timedelta(days=30) < expires - dt.datetime.now(dt.UTC) < dt.timedelta(days=365)
+    assert "Policy" not in fields
+    with Session(clean_db) as db:
+        default_pages.add_missing(db)
+        db.commit()
+    assert f"Policy: {BASE_URL}/guvenlik" in c.get("/.well-known/security.txt").text
+    assert c.get("/guvenlik").status_code == 200
+
+
+def test_share_image_follows_the_site_tagline():
+    assert og.site_tagline({"tagline": "Kendi sözümüz"}) == "Kendi sözümüz"
+    assert og.site_tagline({"tagline": ""}) == og.DEFAULT_TAGLINE
+    assert og.version("a") != og.version("b")
