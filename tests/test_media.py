@@ -6,6 +6,8 @@ import zlib
 
 import pytest
 from PIL import Image
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from .conftest import publishable, sign_in
 
@@ -271,6 +273,29 @@ def test_used_images_cannot_be_deleted(media_client):
 
     assert media_client.delete(f"{MEDIA}/{unused['id']}").status_code == 204
     assert media_client.get(unused["src"]).status_code == 404  # files are gone too
+
+
+def test_restoring_a_revision_with_a_deleted_image_is_refused(media_client, clean_db):
+    media = upload(media_client, photo(600, 400)).json()
+    post = media_client.post(
+        POSTS, json={"title": "Geçmiş", "category": "iliskiler", "content_json": _doc(media["id"])}
+    )
+    post = post.json()
+    with Session(clean_db) as db:  # the next save starts a new revision instead of merging (autosave)
+        db.execute(text("UPDATE post_revisions SET updated_at = updated_at - interval '1 hour'"))
+        db.commit()
+    without = {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Yeni"}]}]}
+    post = media_client.patch(
+        f"{POSTS}/{post['id']}", json={"version": post["version"], "content_json": without}
+    ).json()
+    assert media_client.delete(f"{MEDIA}/{media['id']}").status_code == 204  # the current text no longer uses it
+
+    oldest = media_client.get(f"{POSTS}/{post['id']}/revisions").json()[-1]
+    res = media_client.post(f"{POSTS}/{post['id']}/revisions/{oldest['id']}/restore")
+    assert res.status_code == 422
+    assert res.json()["detail"].startswith("Bu sürüm geri yüklenemedi") and "media library" in res.json()["detail"]
+    after = media_client.get(f"{POSTS}/{post['id']}").json()
+    assert after["version"] == post["version"] and "Yeni" in after["content_html"]  # nothing changed
 
 
 def test_removing_the_cover(media_client):

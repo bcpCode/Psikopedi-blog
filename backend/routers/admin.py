@@ -279,7 +279,12 @@ def restore_revision(
         db.rollback()
         raise HTTPException(status_code=403, detail="Yayındaki bir yazıyı yalnızca editör değiştirebilir.")
     revision = _revision_or_404(db, post, revision_id)
-    posts.restore_revision(db, post, revision, auth.user)
+    try:
+        posts.restore_revision(db, post, revision, auth.user)
+    except posts.PostError as exc:
+        # e.g. the old version shows an image that has since been deleted from the library
+        db.rollback()
+        raise HTTPException(status_code=422, detail=f"Bu sürüm geri yüklenemedi: {exc}") from None
     _audit(db, auth, "post.revision_restored", post, revision_id=revision_id)
     db.commit()
     return AdminPostOut.of(post)

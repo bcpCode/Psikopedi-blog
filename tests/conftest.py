@@ -159,8 +159,12 @@ _last_counter: dict[str, int] = {}
 
 def totp_code(secret: str) -> str:
     """A valid code the app has not seen yet (it refuses to accept a code twice)."""
-    current = int(time.time() // STEP)
-    counter = max(current - 1, _last_counter.get(secret, -1) + 1)
+    now = time.time()
+    current = int(now // STEP)
+    # The previous step's code expires when the current step ends; near that edge the
+    # request could reach the server one step later and be refused, so skip it then.
+    oldest = current - 1 if now % STEP < STEP - 5 else current
+    counter = max(oldest, _last_counter.get(secret, -1) + 1)
     if counter > current + 1:
         raise RuntimeError("more than three codes for one secret in one 30-second window")
     _last_counter[secret] = counter
