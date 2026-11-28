@@ -31,11 +31,12 @@ def test_pages_have_no_inline_styles_or_scripts(client):
         assert "'unsafe-inline'" not in csp and "'unsafe-eval'" not in csp, url
         nonce = re.search(r"'nonce-([^']+)'", _directive(csp, "style-src")).group(1)
         page = res.text
-        assert not re.search(r"<[^>]+\sstyle=", page), f"{url} has a style attribute"
-        assert not re.search(r"<[^>]+\son[a-z]+=", page), f"{url} has an inline event handler"
-        for tag in re.findall(r"<style[^>]*>", page):
+        # Case-insensitive, like HTML itself (<STYLE>, onClick=).
+        assert not re.search(r"<[^>]+\sstyle\s*=", page, re.I), f"{url} has a style attribute"
+        assert not re.search(r"<[^>]+\son[a-z]+\s*=", page, re.I), f"{url} has an inline event handler"
+        for tag in re.findall(r"<style\b[^>]*>", page, re.I):
             assert f'nonce="{nonce}"' in tag, url
-        for tag in re.findall(r"<script[^>]*>", page):
+        for tag in re.findall(r"<script\b[^>]*>", page, re.I):
             # External scripts, or data blocks (JSON-LD) that never run.
             assert " src=" in tag or 'type="application/ld+json"' in tag, f"{url}: {tag}"
 
