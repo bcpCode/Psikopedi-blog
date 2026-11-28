@@ -61,16 +61,16 @@ H7 (anonymous likes, pre-moderated comments, moderation screen in the panel), H8
 
 Open: push and see CI; real Turnstile keys on staging (K18); the client should write `/gizlilik` and `/yorum-kurallari` (mention localStorage for likes and Cloudflare Turnstile for comments) and an `/iletisim` page for removal requests.
 
-## Next goal: H8 (SEO)
+## H8 (SEO) — done locally, see T7
 
-Start from PLAN.md H8: meta and Open Graph per page, JSON-LD (`BlogPosting`, `BreadcrumbList`), `sitemap.xml` and RSS through `repository.is_public()`, `robots.txt`, OG images for posts without a cover, view counts for "En çok okunanlar". Pages are in `routers/site.py` and `templates/`.
+The original starting points (meta, JSON-LD, sitemap, RSS, robots.txt, share images, read counts) are all implemented; what remains is in T7 below.
 
-## T7 — Finish H8 (SEO) — code done 2026-11-28 on `h8/seo`, not pushed
+## T7 — Finish H8 (SEO) — code and docs done 2026-11-29 on `h8/seo`, not pushed
 
 Done in code (commit "H8 (in progress)"): Open Graph/Twitter tags, JSON-LD (WebSite+SearchAction, Organization, BlogPosting, BreadcrumbList, CollectionPage, Person), `sitemap.xml`, RSS (site and per category), `robots.txt`, drawn share images (`backend/og.py`, `/og/...jpg`), canonical-host 301 in deployed envs, staging `X-Robots-Tag: noindex`, `?sayfa=1` → 301, thin tag pages `noindex`, `Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=300`, author bio/website (migration 0006, `PATCH /api/v1/auth/profile`, panel "Hesabım"), cookie-less read counts (`backend/views.py`, beacon in `site.js`, "En çok okunanlar"), editor link suggestions. Tests: `tests/test_seo.py` (21).
 
 Left:
-1. PLAN.md: tick H8 items with notes (Search Console/Bing and analytics need the domain and the client: leave open; rich-results and social preview tools need a public URL: verify on staging).
-2. Docs: README (features, test counts 383 + 9 e2e), ARCHITECTURE (feeds.py, seo.py, og.py, views.py, migration 0006), DECISIONS (CDN-only page cache: browsers must not cache pages, an approved comment must show at once; share images drawn with Pillow; read counting), KNOWN_ISSUES, PROJECT_STATE, CLAUDE.md.
+1. ~~PLAN.md: tick H8 items with notes~~ — done 2026-11-29. Left open there: Search Console/Bing and analytics (need the domain and the client), rich-results and social preview checks (need a public URL: staging), the Hakkında/İletişim page content (client), CI green.
+2. ~~Docs: README, ARCHITECTURE, DECISIONS D24–D26, KNOWN_ISSUES K22–K25, PROJECT_STATE, HANDOFF, CLAUDE.md~~ — done 2026-11-29.
 3. Push `h8/seo`, open PR `h8/seo → h7/interaction`, check CI (Lighthouse must stay at 100; JSON-LD blocks must not produce CSP console errors).
 4. Then H9 (security hardening: ASVS L2 review, strict CSP with nonces for styles, ZAP baseline, privacy page content) and H10 (hosting: needs client answers, PLAN §7).

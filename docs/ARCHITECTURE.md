@@ -1,6 +1,6 @@
 # Architecture
 
-Verified against the code on branch `h5/panel` (commit `24aee87`). Line counts and route lists come from the code itself; where something is an intention rather than a fact, it says so.
+Verified against the code on branch `h8/seo` (H1–H8). Line counts and route lists come from the code itself; where something is an intention rather than a fact, it says so.
 
 ## Components
 
@@ -15,6 +15,8 @@ Browser ──► FastAPI app (uvicorn, backend.main:create_app --factory)
             │                       comment moderation                  routers/moderation.py
             ├── /api/posts/{id}/... readers' likes and comments          routers/interaction.py
             ├── /api/v1/auth/avatar avatar upload                       routers/media.py
+            ├── /api/v1/auth/profile own name, bio, website (PATCH)     routers/auth.py
+            ├── /sitemap.xml /rss.xml /robots.txt /og/...jpg            routers/feeds.py
             ├── /media/<id>/<file>  processed images from MEDIA_ROOT    routers/media.py
             ├── /panel/...          built admin SPA (panel/dist)         routers/panel.py
             ├── /static/...         CSS bundle, JS, fonts (frontend/static)  templating.py
@@ -48,6 +50,17 @@ Server-rendered with Jinja2; every page is complete HTML and works without JavaS
 - Errors (`main.py`): 404/429 for site paths render `errors/*.html` (the 404 shows search and latest posts, loaded in a thread with its own session); 500 renders a static page without touching the database; `/api/`, `/panel`, `/media/`, `/static/` and docs keep plain/JSON errors. A validation error on any site route (bad slug, `?sayfa=abc`) is a 404.
 - `SiteGZipMiddleware` (`headers.py`) compresses everything except `/api/` (BREACH).
 - The public JSON API (`routers/articles.py`) still exists with the old field names; nothing in the site uses it any more.
+
+## Search and sharing (H8)
+
+- `backend/seo.py`: Open Graph values and JSON-LD, all URLs absolute from `PUBLIC_BASE_URL`. Pages pass `meta` (dict) and `ld` (a list; `site.py` turns it into `ld_html` with `json_ld()`, which escapes `<`, `>`, `&`) to `base.html`, which writes the OG/Twitter tags, `rel=alternate` RSS links and the JSON-LD `<script type="application/ld+json">` blocks (not executed, so the CSP does not apply to them). Builders: `website` (+ `SearchAction`), `organization`, `blog_posting`, `breadcrumbs`, `person`, `collection`; image helpers `post_image`, `category_image`, `site_image`.
+- `backend/routers/feeds.py` (no session; sitemap and RSS send `Cache-Control: public, max-age=300`, `robots.txt` `max-age=3600`): `/sitemap.xml` (published posts that are not `noindex` and have no external `canonical_url`; categories; tags with at least 2 posts; authors with a published post; static pages; `lastmod`), `/rss.xml` and `/kategori/{slug}/rss.xml` (RSS 2.0, 20 latest, same post filter), `/robots.txt` (`Disallow: /` unless `ENVIRONMENT=production`), and the share images `/og/site.jpg`, `/og/yazi/{slug}.jpg`, `/og/kategori/{slug}.jpg` (versioned with `?v=` hash: cached a year; unversioned: an hour). Routes are registered before the `/{slug}` catch-all.
+- `backend/og.py`: draws the 1200x630 JPEG with Pillow (title wrapped to at most 4 lines at 76–46 px, category kicker, the category's drawing from `backend/og/*.png`, brand). Fonts and drawings are in `backend/og/` (built by `scripts/build_og_images.py` and `scripts/build_fonts.py`); `render()` is `lru_cache`d, `version()` hashes the inputs for the cache-busting URL. Posts with a cover use the cover's 1200x630 crop (H4) instead.
+- `backend/views.py`: `record()` upserts into `post_views`; `most_read()` (published posts, last 30 days) and `totals()`. Used by the home page sidebar ("En çok okunanlar") and `GET /api/v1/admin/stats/reads` (panel dashboard).
+- Read-count beacon: `frontend/static/js/site.js` finds `[data-view]` on the post page and, if the tab is still visible after 4 s, sends `POST /api/posts/{id}/view` (`routers/interaction.py::view`). The server decides in Redis (`view-ip`: 600 per IP per hour; `view`: one per IP and post per 30 min) and always answers 204; drafts and unknown ids are ignored silently.
+- Headers (`headers.py`): `CanonicalHostMiddleware` (deployed envs: other host or http → 301 for GET/HEAD, 308 otherwise, to `PUBLIC_BASE_URL`; `/api/health` exempt), `SecurityHeadersMiddleware(noindex=True)` on staging sends `X-Robots-Tag: noindex, nofollow`. `routers/site.py::PAGE_CACHE` is the `Cache-Control` of 200 pages of the site (`render()`); previews and `/rastgele` send `no-store`, 301 redirects (including `?sayfa=1` → the page without a number) and errors send none.
+- Author profile: `users.bio` (≤ 300) and `users.website` (https only) from migration 0006; edited via `PATCH /api/v1/auth/profile` (`ProfileUpdate`, audited as `user.profile_updated`) from the panel's "Hesabım" screen (`panel/src/pages/Team.tsx`); shown on `author.html` and as `Person` JSON-LD.
+- Editor link suggestions: `GET /api/v1/admin/posts/{id}/link-suggestions` → `repository.link_suggestions` (most shared tags, then same category); shown in the editor sidebar.
 
 ## Backend modules (`backend/`)
 
@@ -85,9 +98,13 @@ Server-rendered with Jinja2; every page is complete HTML and works without JavaS
 | `cli.py` | `create-admin`, `revoke-sessions`, `seed`, `import-sqlite`, `rerender` | `main` |
 | `sqlite_import.py` | One-off import from the pre-PostgreSQL SQLite file, keeping ids | `import_sqlite` |
 | `worker.py` | Loop: `publish_due` every 30 s, heartbeat file for the health check | `run_once`, `main` |
-| `headers.py` | CSP and security headers; Origin/Sec-Fetch-Site check for unsafe `/api/` requests; gzip except the API | `SecurityHeadersMiddleware`, `OriginCheckMiddleware`, `SiteGZipMiddleware` |
+| `headers.py` | CSP and security headers; Origin/Sec-Fetch-Site check for unsafe `/api/` requests; gzip except the API; canonical-host redirect in deployed envs; staging `X-Robots-Tag` | `SecurityHeadersMiddleware`, `OriginCheckMiddleware`, `SiteGZipMiddleware`, `CanonicalHostMiddleware` |
+| `seo.py` | Open Graph values and JSON-LD builders | `json_ld`, `blog_posting`, `breadcrumbs`, `person`, `collection`, `website`, `organization`, `post_image` |
+| `og.py` | Share images (1200x630 JPEG) drawn with Pillow | `render`, `version` |
+| `views.py` | Cookie-less read counts per post and day | `record`, `most_read`, `totals`, `WINDOW_DAYS` |
+| `routers/feeds.py` | Sitemap, RSS, robots.txt, share image routes | `indexable_posts`, `sitemap`, `site_feed`, `category_feed`, `robots` |
 
-Migrations: `backend/migrations/versions/` 0001 (articles + extensions), 0002 (team accounts), 0003 (content model; copies `articles` → `posts`, data steps in `backend/migrations/content_0003.py`; defines SQL functions `immutable_unaccent` and `search_query`), 0004 (media, covers, avatars). `env.py` re-locks `alembic_version` after every run.
+Migrations: `backend/migrations/versions/` 0001 (articles + extensions), 0002 (team accounts), 0003 (content model; copies `articles` → `posts`, data steps in `backend/migrations/content_0003.py`; defines SQL functions `immutable_unaccent` and `search_query`), 0004 (media, covers, avatars), 0005 (likes and comments), 0006 (`users.bio`, `users.website`, table `post_views`). `env.py` re-locks `alembic_version` after every run.
 
 ## Data model (PostgreSQL)
 
@@ -102,7 +119,7 @@ Migrations: `backend/migrations/versions/` 0001 (articles + extensions), 0002 (t
 - `comments` — `post_id`, `parent_id` (one level), `author_name` (nickname), `body` (plain text), `body_hash`, `status` (`pending`/`approved`; rejected ones are deleted), `flags` JSONB, `is_team` + `user_id` for team replies, `approved_at/by`. No e-mail, no IP.
 - `posts.like_count`, `posts.comment_count` (approved only), kept in step in the same transaction.
 
-Not yet in the schema (planned): view counts (H8).
+- `post_views` — (`post_id`, `day`) primary key, `count`; nothing about the reader (a schema test pins the column names). `users.bio`, `users.website` (migration 0006).
 
 ## Security model (summary)
 
@@ -129,7 +146,7 @@ Vite 8 + React 19 + TypeScript 5.9 + Tiptap 3.35, built into `panel/dist` (git-i
 | `src/pages/Posts.tsx` | Dashboard, post list with filters and bulk actions |
 | `src/pages/Media.tsx` | Library grid, focal point, usage, delete |
 | `src/pages/Site.tsx` | Featured (dnd-kit), categories, tags, pages, site settings |
-| `src/pages/Team.tsx` | Team, audit log, account |
+| `src/pages/Team.tsx` | Team, audit log, "Hesabım" (name, bio, website, avatar, password, sessions) |
 | `src/types.ts` | API shapes; `can.*` mirrors backend permissions (UI only; server enforces) |
 
 The editor's node names/attributes must match `backend/content.py` (`_Renderer.n_*`). Change both together.

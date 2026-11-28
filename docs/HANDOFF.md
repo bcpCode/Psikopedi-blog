@@ -12,7 +12,7 @@ The original repo was a small FastAPI + SQLite blog with a client-rendered comic
 | [#4](https://github.com/bcpasaoglu/Psikopedi-blog/pull/4) | `h6/site → h5/panel` | H6 server-rendered site (Lighthouse CI 100/100/100/100) |
 | [#5](https://github.com/bcpasaoglu/Psikopedi-blog/pull/5) | `h7/interaction → h6/site` | H7 likes and pre-moderated comments |
 
-The user merges them in order (#3, #4, #5); do not merge. **H8 (SEO) code is committed on `h8/seo` (on `h7/interaction`), not pushed**: 383 tests and 9 browser tests pass. What is left for H8 is in [TASKS.md](TASKS.md) T7. How to run the next goals with an orchestrator and sub-agents: [ORCHESTRATION.md](ORCHESTRATION.md).
+The user merges them in order (#3, #4, #5); do not merge. **H8 (SEO) is done locally on `h8/seo` (on `h7/interaction`): code, PLAN.md ticks and docs; waiting for the push and PR #6 `h8/seo → h7/interaction`** (383 tests and 9 browser tests pass). What is left for H8 is in [TASKS.md](TASKS.md) T7 (push, PR, CI). How to run the next goals with an orchestrator and sub-agents: [ORCHESTRATION.md](ORCHESTRATION.md).
 
 ## The user
 
@@ -39,10 +39,10 @@ export PYTHONUTF8=1
 Check the state is as documented:
 
 ```bash
-git branch -vv                     # h5/panel at 24aee87 (or a later docs commit); only main tracks origin
-git log --oneline origin/main..h5/panel   # the unpushed goal commits
-.venv/Scripts/python -m pytest -q  # expect 296 passed, 4 deselected
-.venv/Scripts/python -m pytest -q -m e2e tests/e2e   # expect 4 passed
+git branch -vv                     # h5/panel at c25d806, h6/site bb2159f, h7/interaction 621b934 (all on origin); h8/seo has no upstream yet
+git log --oneline h7/interaction..h8/seo   # the unpushed H8 commits
+.venv/Scripts/python -m pytest -q  # expect 383 passed, 9 deselected
+.venv/Scripts/python -m pytest -q -m e2e tests/e2e   # expect 9 passed
 .venv/Scripts/alembic check        # "No new upgrade operations detected."
 ```
 

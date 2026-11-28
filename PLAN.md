@@ -325,7 +325,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [x] Yazıda görsel: editör düğümü `mediaId` taşıyor; sunucu bunu `<picture>` (WebP `srcset` + `sizes`, JPEG/PNG yedeği, `width`/`height`, `loading="lazy"`, `decoding="async"`) olarak üretiyor. Alt metin ve altyazı verilmezse görselin kütüphanedeki bilgisi kullanılıyor. **Başka sitelerden görsel artık kabul edilmiyor:** editörde hata, doğrudan gelen HTML'de temizleyici siliyor (okurlar üçüncü taraf görsellerle izlenemesin; H9'da CSP `img-src 'self'` olabilsin).
 - [x] Kapak kütüphaneden (`cover_media_id`); yazıya özel kapak alt metni, boşsa görselin alt metni. Herkese açık API kapağı `cover` nesnesiyle (srcset, boyutlar, sosyal önizleme, odak noktası) veriyor; eski `image_url` alanı korunuyor.
 - [x] Avatarlar (`PUT/DELETE /api/v1/auth/avatar`): 256×256 kare (yüz için biraz yukarıdan kırpılıyor), aynı güvenlik hattı; kütüphanede görünmüyor; yenisi gelince eskisinin dosyaları siliniyor. Yazar bilgisinde `avatar` adresi var.
-- [ ] Kapak görseli olmayan yazılar için illüstrasyon + başlıktan otomatik Open Graph görseli: SVG'yi PNG'ye çevirmek ek bir yerel kütüphane gerektiriyor; SEO hedefiyle birlikte H8'de. Kapak görseli olan yazıların sosyal önizlemesi hazır.
+- [x] Kapak görseli olmayan yazılar için illüstrasyon + başlıktan otomatik Open Graph görseli: H8'de Pillow ile çiziliyor (`backend/og.py`, `/og/yazi/{slug}.jpg`, `/og/kategori/{slug}.jpg`, `/og/site.jpg`; kategori çizimleri `backend/og/*.png` olarak hazır, SVG dönüştürücü gerekmedi). Kapak görseli olan yazıların sosyal önizlemesi H4'ten hazır.
 - [x] Yedekleme: `scripts/backup.sh`, `BACKUP_MEDIA_DIR` verilirse görselleri de şifreli arşivliyor.
 
 **Kabul kriterleri**
@@ -343,7 +343,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 **Panel iskeleti**
 - [x] `/panel` altında tek sayfalık uygulama (`panel/`: Vite + React 19 + TypeScript + Tiptap 3). Türkçe arayüz, çizgi roman temasının sakinleştirilmiş hâli; dar ekranda açılır menü. FastAPI derlenmiş dosyaları sunuyor (`backend/routers/panel.py`): her `/panel/...` adresi `index.html`'e düşüyor, hash'li dosyalar kalıcı önbellekte, hepsi `X-Robots-Tag: noindex`. Docker imajı paneli ayrı bir Node aşamasında derliyor; son imajda Node yok.
 - [x] Giriş akışları: e-posta/parola, doğrulama kodu ya da kurtarma kodu; ilk girişte QR kodlu 2FA kurulumu ve kurtarma kodlarını indirme/kopyalama; davet (`/panel/davet#token`) ve parola sıfırlama (`/panel/sifre-sifirla#token`) ekranları; token sayfa açıldıktan sonra adres çubuğundan siliniyor.
-- [x] Pano: durumlara göre sayılar, inceleme bekleyenler, zamanlananlar, son taslaklar. Onay bekleyen yorumlar H7'de, okunma sayıları H8'de buraya eklenecek.
+- [x] Pano: durumlara göre sayılar, inceleme bekleyenler, zamanlananlar, son taslaklar. Onay bekleyen yorumlar H7'de, okunma sayıları H8'de eklendi ("En çok okunanlar" panosu).
 - [x] Yazı listesi: durum, kategori, yazar (editörlere `GET /api/v1/team/directory`), başlıkta arama, sayfalama, çöp kutusu görünümü; editörlere toplu işlem (arşivle, kategoriye taşı, çöpten geri al, yöneticiye kalıcı sil).
 
 **Editör**
@@ -371,7 +371,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [x] Planın senaryosu tarayıcıda otomatik test olarak çalışıyor (`tests/e2e/test_panel.py`): iki görsel yüklenip biri sola küçük, biri tam genişlikte, ikisi de altyazılı yerleştiriliyor; kayıt, kontrol listesinin "Yayına hazır" olması, önizlemede iki görselin doğru sınıf ve altyazıyla görünmesi, yarın 09:00'a zamanlama ve yazının henüz herkese açık olmaması. "Panelin hiç anlatılmadığı biri" denemesi müşteriyle yapılacak (H11'deki eğitimden önce).
 - [x] Kontrol listesi eksikken "Yayınla" pasif, eksikler listeleniyor; API de aynı kuralla reddediyor (test).
 - [x] Playwright testleri (4): yazı oluşturma → önizleme → zamanlama; oluşturma → yayın → sitede görünme; yazarın yayınlayamayıp incelemeye gönderebilmesi ve yönetim menülerini görmemesi; oturumsuz panelin giriş ekranında istek döngüsüne girmemesi. Her testte tarayıcıda yakalanmamış JavaScript hatası olmadığı da kontrol ediliyor. CI'da ayrı `e2e` işi. Yorum moderasyonu testi H7'de.
-- [x] Panel `noindex` (başlık ve meta etiketi); giriş yapmamış biri `/panel`'de giriş ekranını görüyor. `robots.txt` H8'de.
+- [x] Panel `noindex` (başlık ve meta etiketi); giriş yapmamış biri `/panel`'de giriş ekranını görüyor. `robots.txt` H8'de yapıldı.
 - [x] Sunucu tarafında: oturum gerektiren her `/api/v1` yolu, API şemasından otomatik üretilen bir testle oturumsuz istekte 401 döndürüyor (yeni bir uç nokta kendiliğinden kapsanıyor).
 - [x] GitHub Actions'ta tüm işler yeşil (PR #3, 2026-11-28).
 
@@ -394,13 +394,13 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 
 **Sayfalar**
 - [x] **Header:** logo; kategoriler menüsü (mobilde açılır menü); arama simgesi. Okur girişi olmadığı için hesap menüsü yok; ekip için giriş bağlantısı yalnızca footer'da küçük bir bağlantı olarak durur (ya da hiç görünmez, `/panel` adresinden girilir). Seçilen: görünmez. Kategoriler menüsü `<details>`: JavaScript olmadan da açılıyor.
-- [x] **Ana sayfa:** dev hero küçülür ve kısa bir karşılama bandına dönüşür. Altında: büyük öne çıkan yazı + 2–4 ikincil öne çıkan; "Son yazılar" listesi (sayfalamalı); yan sütunda (mobilde altta) "En çok okunanlar", "En çok beğenilenler", kategoriler; kategori şeridi; alt kısımda kısa "Hakkında". "En çok okunanlar" (okunma sayısı H8) ve "En çok beğenilenler" (beğeni H7) veri olunca eklenecek; şimdilik yan sütunda arama, kategoriler ve etiketler var.
+- [x] **Ana sayfa:** dev hero küçülür ve kısa bir karşılama bandına dönüşür. Altında: büyük öne çıkan yazı + 2–4 ikincil öne çıkan; "Son yazılar" listesi (sayfalamalı); yan sütunda (mobilde altta) "En çok okunanlar", "En çok beğenilenler", kategoriler; kategori şeridi; alt kısımda kısa "Hakkında". "En çok okunanlar" (okunma sayısı, H8'de yapıldı) ve "En çok beğenilenler" (beğeni, H7'de yapıldı) veri olunca eklenecek; şimdilik yan sütunda arama, kategoriler ve etiketler var.
 - [x] **Yazı sayfası:** breadcrumb; kategori çipi; başlık; yazar (avatar, ad); yayın ve güncelleme tarihi; okuma süresi; kapak (yükseklik sınırlı, illüstrasyon küçültülmüş); 65–72 karakterlik satır genişliği ve 18–20 px gövde metni; içindekiler (uzun yazılarda; masaüstünde yapışkan yan sütun, mobilde katlanır); okuma ilerleme çubuğu; özel blokların stilleri; kaynakça (varsa); etiketler; beğeni butonu; paylaşım (WhatsApp, X, LinkedIn, bağlantı kopyala; izleyici betik yok, düz bağlantılar); yazar kutusu; önceki/sonraki yazı; benzer yazılar; yorumlar; sonda kısa not ("Bu yazı kişisel okumalara dayanır, bilgi amaçlıdır; profesyonel destek yerine geçmez"). Beğeni butonu ve yorumlar H7'de. YouTube videoları tıklanınca yükleniyor (`youtube-nocookie.com`).
 - [x] **Kategori, etiket, yazar sayfaları:** başlık, açıklama, illüstrasyon ya da avatar, yazı listesi, sayfalama.
 - [x] **Arama sayfası:** sonuç sayısı, vurgulu eşleşmeler (`ts_headline`), boş sonuçta öneriler.
 - [x] **Arşiv sayfası:** yıllara ve aylara göre.
 - [x] **Hata sayfaları:** 404 (illüstrasyonlu, arama kutusu ve popüler yazılarla), 429, 500.
-- [x] **Footer:** kategoriler, sabit sayfalar (gizlilik dahil, panelde oluşturulunca), sosyal hesaplar, kısa bilgi notu. RSS bağlantısı RSS ile birlikte H8'de.
+- [x] **Footer:** kategoriler, sabit sayfalar (gizlilik dahil, panelde oluşturulunca), sosyal hesaplar, kısa bilgi notu. RSS bağlantısı RSS ile birlikte H8'de eklendi.
 - [x] Rastgele yazı: sunucuda `/rastgele` yönlendirmesi (100 yazı çekmeden).
 
 **Erişilebilirlik (WCAG 2.1 AA)**
@@ -455,33 +455,34 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 **Amaç:** Yazıların arama motorlarında ve sosyal medyada doğru, zengin ve güvenilir görünmesi.
 
 **Teknik SEO**
-- [ ] Her sayfada benzersiz `<title>` ve `<meta name="description">` (yazıda meta alanı yoksa özetten), `<link rel="canonical">`, `<html lang="tr">`.
-- [ ] Open Graph ve Twitter Card etiketleri; yazı başına 1200×630 OG görseli (H4).
-- [ ] JSON-LD yapılandırılmış veri: `WebSite` + `SearchAction`, `Organization`, `BlogPosting` (yazar, yayın/güncelleme tarihi, görsel), `BreadcrumbList`, `Person` (yazar sayfası), `CollectionPage` (kategori).
-- [ ] `sitemap.xml` (yazılar, kategoriler, etiketler, yazarlar, sabit sayfalar; `lastmod` ile; yazı sayısı artarsa sitemap index). Yeni yazı yayınlanınca önbellek yenilenir.
-- [ ] `robots.txt`: `/panel`, `/api`, `/ara` kapalı; sitemap adresi bildirilir.
-- [ ] RSS/Atom akışı (site geneli ve kategori bazında), `<link rel="alternate">` ile duyurulur.
-- [ ] 301 yönlendirmeler: `article.html?id=` → `/yazi/{slug}`; slug değişiklikleri; `www` ↔ çıplak alan adı ve HTTP → HTTPS tek bir kanonik adrese.
-- [ ] Sayfalamada `?sayfa=1` kanonik olarak sayfasız adrese; boş/aşırı sayfa numarası 404.
-- [ ] Etiket sayfaları en az 2 yazı içermiyorsa `noindex` (ince içerik).
-- [ ] Hızlı yanıt için yayınlanmış sayfalarda kısa süreli önbellek (`Cache-Control: public, max-age=60, stale-while-revalidate`), yayın/düzenlemede geçersiz kılma.
-- [ ] Görsel SEO: anlamlı dosya adları (slug'dan), alt metinler, `<figure>`/`<figcaption>`.
+- [x] Her sayfada benzersiz `<title>` ve `<meta name="description">` (yazıda meta alanı yoksa özetten), `<link rel="canonical">`, `<html lang="tr">`. Yazıda `meta_description` yoksa özet kullanılıyor; canonical yazıda `canonical_url` alanı doluysa o, yoksa sayfanın kendi adresi (`base.html` bloğu; ana sayfa, liste, yazar ve sabit sayfa şablonları da tanımlıyor). Önizleme sayfasında canonical yok ve `noindex`.
+- [x] Open Graph ve Twitter Card etiketleri; yazı başına 1200×630 OG görseli (H4). Kapak görseli varsa H4'ün sosyal kırpması, yoksa Pillow ile çizilen görsel (aşağıya bakın); `twitter:card=summary_large_image`, geri kalanı için Twitter OG etiketlerine düşüyor.
+- [x] JSON-LD yapılandırılmış veri: `WebSite` + `SearchAction`, `Organization`, `BlogPosting` (yazar, yayın/güncelleme tarihi, görsel), `BreadcrumbList`, `Person` (yazar sayfası), `CollectionPage` (kategori). `backend/seo.py`; `<` `>` `&` kaçışlı, yani metin etiketi kapatamaz. Testle: `test_post_page_describes_itself`, `test_home_has_website_and_organization`, `test_category_page_is_a_collection`, `test_author_profile_and_person`.
+- [x] `sitemap.xml` (yazılar, kategoriler, etiketler, yazarlar, sabit sayfalar; `lastmod` ile). Yalnızca yayında, `noindex` olmayan ve harici `canonical_url`'si olmayan yazılar; etiketler en az 2 yazıyla. Sitemap index yapılmadı (yazı sayısı küçükken gerekmiyor; 50.000 adrese yaklaşınca eklenir). "Yeni yazı yayınlanınca önbellek yenilenir" ayrı bir geçersiz kılma olarak yok: sitemap her istekte veritabanından üretiliyor, tarayıcı ve CDN en fazla 5 dk tutuyor (`max-age=300`).
+- [x] `robots.txt`: `/panel`, `/api`, `/ara` kapalı (ayrıca `/onizleme/` ve `/rastgele`); sitemap adresi bildiriliyor. Yalnızca production'da; staging, yerel ve test ortamlarında her şey kapalı (`Disallow: /`).
+- [x] RSS/Atom akışı (site geneli ve kategori bazında), `<link rel="alternate">` ile duyurulur. RSS 2.0: `/rss.xml` ve `/kategori/{slug}/rss.xml`; Atom yok. Footer'da da "RSS" bağlantısı var.
+- [x] 301 yönlendirmeler: `article.html?id=` → `/yazi/{slug}`; slug değişiklikleri; `www` ↔ çıplak alan adı ve HTTP → HTTPS tek bir kanonik adrese. Kanonik adres `PUBLIC_BASE_URL`; yalnızca staging/production'da (`CanonicalHostMiddleware`, `headers.py`), GET/HEAD için 301, diğerleri için 308; `/api/health` hariç. Testle: `test_deployed_sites_answer_on_one_address`. Gerçek bir alan adında, ters vekilin arkasında denenmedi (H10).
+- [x] Sayfalamada `?sayfa=1` kanonik olarak sayfasız adrese; boş/aşırı sayfa numarası 404. `?sayfa=1` 301 ile sayfasız adrese gider (`test_first_page_has_one_address`); `?sayfa=` üst sınırı 1000, daha ötesi ya da var olmayan sayfa 404.
+- [x] Etiket sayfaları en az 2 yazı içermiyorsa `noindex` (ince içerik). `noindex, follow`; testle: `test_thin_tag_pages_are_noindex`.
+- [x] Hızlı yanıt için yayınlanmış sayfalarda kısa süreli önbellek, yayın/düzenlemede geçersiz kılma. Seçilen: `Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=300`; `max-age=0` ile tarayıcı kendi önbelleğini eklemez; `s-maxage=60` yalnızca CDN/ara önbellek içindir (bugün CDN olmadığı için onaylanan yorum hemen görünür; DECISIONS D24). Geçersiz kılma (purge) yok, süre dolunca yenilenir. Önizleme `no-store`. Testle: `test_public_pages_are_briefly_cacheable`. CDN henüz yok (H10), yani bugün yalnızca başlık gönderiliyor. CDN arkasında okur ve editör dahil herkes 60 sn'ye kadar (bayat sunumla 360 sn'ye kadar) eski kopya görebilir; tarayıcı kendi önbelleğini eklemez (`max-age=0`), ama `stale-while-revalidate` destekleyen tarayıcılar bir kez eski kopyayı gösterip arkada yenileyebilir (KNOWN_ISSUES K24).
+- [x] Görsel SEO: anlamlı dosya adları (slug'dan), alt metinler, `<figure>`/`<figcaption>`. Dosya adı yüklenen dosyanın adından üretiliyor (`media._name`, slug'a çevrilmiş; yazının slug'ından değil); alt metni olmayan görsel yayını engelliyor (kontrol listesi, H5), yazıdaki görseller `<figure>`/`<figcaption>`.
 
 **İçerik ve güven**
-- [ ] Yazar sayfası: ad, avatar, kısa biyografi, sosyal bağlantılar, yazıları.
-- [ ] "Son güncelleme" tarihi; kaynakça varsa yazı sonunda.
-- [ ] Hakkında ve İletişim sayfaları.
-- [ ] İç bağlantı: benzer yazılar, editörde "ilgili yazı bağla" önerisi.
+- [x] Yazar sayfası: ad, avatar, kısa biyografi, sosyal bağlantılar, yazıları. Biyografi (300 karakter) ve internet sitesi (yalnızca `https://`) eklendi (migration 0006, panelde "Hesabım", `PATCH /api/v1/auth/profile`); "sosyal bağlantılar" olarak tek bir web sitesi alanı var (`Person.sameAs`), ayrı Instagram/X alanları yok.
+- [x] "Son güncelleme" tarihi; kaynakça varsa yazı sonunda. (H6'da yapıldı; `dateModified` JSON-LD'de de var.)
+- [ ] Hakkında ve İletişim sayfaları. Panelde sabit sayfa olarak oluşturulabiliyor (`/hakkinda`, `/iletisim`; sitemap'e giriyor), ama içeriği müşteri yazacak; boş sitede henüz yok. Müşteri yazınca kapanır.
+- [x] İç bağlantı: benzer yazılar, editörde "ilgili yazı bağla" önerisi. Benzer yazılar H6'dan; editör kenar çubuğunda ortak etiketi çok olan yazılar önce gelecek şekilde öneri (`GET /api/v1/admin/posts/{id}/link-suggestions`; testle: `test_link_suggestions_prefer_shared_tags`).
 
 **Ölçüm** (izin ya da onay değil; ücretsiz araçlar)
-- [ ] Google Search Console ve Bing Webmaster: sitenin aramalarda nasıl göründüğünü gösterir. Alan adına bir DNS kaydı eklenerek bağlanır, sitemap gönderilir.
-- [ ] Gizlilik dostu analitik (K11) kurulumu.
+- [ ] Google Search Console ve Bing Webmaster: sitenin aramalarda nasıl göründüğünü gösterir. Alan adına bir DNS kaydı eklenerek bağlanır, sitemap gönderilir. Açık: alan adı ve müşteri gerekiyor (§7 soru 1); H10'da.
+- [ ] Gizlilik dostu analitik (K11) kurulumu. Açık: müşteri kararı (§7). Okunma sayısı çerezsiz olarak kendi veritabanımızda tutuluyor (`post_views`, "En çok okunanlar" ve pano), ama ziyaretçi/kaynak analitiği değil.
 
 **Kabul kriterleri**
-- Google Zengin Sonuç Testi ve Schema.org doğrulayıcısı yazı, kategori ve yazar sayfalarında hatasız.
-- Sosyal önizleme (Facebook Sharing Debugger, LinkedIn Post Inspector) doğru başlık, açıklama ve görsel gösteriyor.
-- Taslak ya da `noindex` bir sayfa sitemap'te yok (testle).
-- Eski `article.html?id=...` bağlantısı tek adımda 301 ile doğru yazıya gidiyor.
+- [ ] Google Zengin Sonuç Testi ve Schema.org doğrulayıcısı yazı, kategori ve yazar sayfalarında hatasız. Bu araçlar herkese açık bir adres ister; yerelde doğrulanamaz, staging'de (H10) denenecek. Yerelde yalnızca JSON-LD'nin içeriği testle denetlendi.
+- [ ] Sosyal önizleme (Facebook Sharing Debugger, LinkedIn Post Inspector) doğru başlık, açıklama ve görsel gösteriyor. Aynı nedenle staging'de (H10) denenecek; etiketler ve görsel adresleri testle doğrulandı (`test_post_page_describes_itself`, `test_drawn_share_images`).
+- [x] Taslak ya da `noindex` bir sayfa sitemap'te yok (testle: `test_sitemap_lists_only_what_should_be_found`).
+- [x] Eski `article.html?id=...` bağlantısı tek adımda 301 ile doğru yazıya gidiyor (testle: `tests/test_site.py::test_old_and_alternative_addresses_redirect`, H6'dan; kimlik, slug ve eski adresler için).
+- [ ] GitHub Actions'ta tüm işler yeşil. H8 dalı henüz itilmedi; CI çalışmadı (Lighthouse 100 kalmalı, JSON-LD blokları CSP hatası vermemeli).
 
 ---
 

@@ -3,7 +3,7 @@
 A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style design. Readers get fast, server-rendered pages that work without JavaScript; a small team writes in an admin panel protected by sessions and two-factor sign-in.
 
 [![CI](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml/badge.svg)](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-296%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-383%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SQLAlchemy%202-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
@@ -38,6 +38,9 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 - Records security-relevant actions in an audit log the app itself cannot alter
 - Generates slugs from Turkish titles (`Kaygı ve Uyku İlişkisi` becomes `kaygi-ve-uyku-iliskisi`) and keeps them unique
 - Sends a Content-Security-Policy and the usual security headers on every page
+- Makes posts findable and shareable: unique title and description, canonical link, Open Graph and Twitter Card tags, JSON-LD (`BlogPosting`, `BreadcrumbList`, `WebSite` with a search action, `Organization`, `Person`, `CollectionPage`), `sitemap.xml` and `robots.txt` (everything closed outside production), RSS for the site and for each category, and 1200x630 share images drawn on the server for posts and categories without a photo
+- Counts reads without cookies (one per IP and post per 30 minutes, nothing about the reader is stored) for the "En çok okunanlar" list and the panel dashboard; authors can add a short bio and a website that show on their author page and in structured data; the editor suggests related posts to link
+- Deployed sites answer on one address only (other hosts and plain http get a 301), staging is never indexed, and public pages carry a short CDN cache header (60 s, plus a stale window) and no browser-side cache of their own
 - Works on phones: the category cards turn into a swipeable strip, the menu folds, nothing scrolls sideways. Pages are checked with axe in a real browser on desktop and phone sizes
 
 ## Screenshots
@@ -92,7 +95,7 @@ One process serves the pages, the panel and the API, so there is no CORS setup. 
 ```
 backend/
   main.py           app factory: middleware, routers, static files, error pages
-  routers/          site.py (public pages), articles.py (public JSON), auth.py (sign-in), team.py, admin.py (posts), taxonomy.py, media.py, panel.py
+  routers/          site.py (public pages), feeds.py (sitemap, RSS, robots, share images), articles.py (public JSON), auth.py (sign-in), team.py, admin.py (posts), taxonomy.py, media.py, panel.py
   templates/        Jinja2 pages, macros and the drawings (illustrations/*.svg)
   templating.py     the template environment, hashed asset URLs, the CSS bundle
   repository.py     queries: search, filters, pagination, slug uniqueness
@@ -113,7 +116,10 @@ backend/
   images.py         checking and re-encoding uploads
   media.py          the media library and where images are used
   storage.py        where image files are kept (MEDIA_ROOT)
-  headers.py        CSP and security headers
+  headers.py        CSP and security headers, canonical host redirect
+  seo.py            Open Graph values and JSON-LD
+  og.py             share images drawn with Pillow
+  views.py          read counts per post and day
   database.py       engine, sessions, schema version check
   migrations/       Alembic migrations
   cli.py            management commands (seed, import-sqlite)
@@ -123,7 +129,7 @@ panel/              the admin panel (Vite, React, TypeScript, Tiptap), built int
   src/editor/       the editor, its custom blocks and the media picker
 frontend/static/
   css/              tokens, base, components, pages (bundled into one file)
-  js/site.js        reading progress, copy link, YouTube on click
+  js/site.js        reading progress, copy link, YouTube on click, read-count beacon
   fonts/            Inter and Rubik, cut down to Latin + Turkish (scripts/build_fonts.py)
 deploy/postgres/init-db.sh   database roles and grants
 scripts/load_test.py, backup.sh, restore.sh, build_fonts.py
@@ -203,6 +209,9 @@ The full API is documented at `/docs` while the server runs locally.
 | GET | `/media/{id}/{name}-{size}.webp` | anyone | Image files (immutable, sandboxed) |
 | GET / POST / PATCH / DELETE | `/api/v1/admin/media`, `/media/{id}/usage` | team; changes by uploader or editor | Upload, library, alt text and focal point, where used |
 | PUT / DELETE | `/api/v1/auth/avatar` | signed in | Profile picture |
+| PATCH | `/api/v1/auth/profile` | signed in | Own display name, bio and website (shown on the author page) |
+| GET | `/sitemap.xml`, `/robots.txt`, `/rss.xml`, `/kategori/{slug}/rss.xml`, `/og/…jpg` | anyone | Sitemap, robots, RSS feeds, drawn share images |
+| POST | `/api/posts/{id}/view` | anyone | Count one read (beacon after 4 s; no cookie) |
 | GET / POST / PATCH / DELETE | `/api/v1/admin/posts`, `/posts/{id}/transition`, `/posts/{id}/revisions` | author (own drafts), editor (any) | Write, submit, publish, schedule, restore versions, trash |
 | PUT | `/api/v1/admin/featured` | editor | Featured posts in order |
 | GET / POST / PATCH / DELETE / PUT | `/api/v1/admin/categories`, `/tags`, `/pages/{slug}` | editor | Categories, tags, static pages |
@@ -234,7 +243,7 @@ The full API is documented at `/docs` while the server runs locally.
 
 **Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump` (and, with `BACKUP_MEDIA_DIR`, an archive of the uploaded images); `scripts/restore.sh` restores one into an empty database.
 
-**Tests:** `pytest` runs 361 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. `pytest -m e2e` runs 9 browser tests with Playwright: a reader liking and commenting while an editor approves and replies in the panel, the site with JavaScript turned off, an axe accessibility scan of eight pages at desktop and phone sizes, and the panel (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, Lighthouse on mobile settings (performance ≥ 90, accessibility and best practices ≥ 95, SEO 100), the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
+**Tests:** `pytest` runs 383 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. `pytest -m e2e` runs 9 browser tests with Playwright: a reader liking and commenting while an editor approves and replies in the panel, the site with JavaScript turned off, an axe accessibility scan of eight pages at desktop and phone sizes, and the panel (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, Lighthouse on mobile settings (performance ≥ 90, accessibility and best practices ≥ 95, SEO 100), the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
 
 ## Technical decisions
 
@@ -261,7 +270,7 @@ The full API is documented at `/docs` while the server runs locally.
 
 - No dark mode yet; the colors are design tokens, so it is a CSS change when wanted.
 
-Next up: see [PLAN.md](PLAN.md). H8 adds SEO (structured data, sitemap, RSS), H9 the security review, H10 hosting.
+Next up: see [PLAN.md](PLAN.md). H8 (SEO) is done on its branch; H9 the security review, H10 hosting.
 
 ## License
 

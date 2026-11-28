@@ -1,6 +1,6 @@
 # Psikopedi — notes for Claude
 
-A freelance job: turning a small FastAPI demo blog (Turkish psychology blog) into a production blog. The goal-based roadmap is **[PLAN.md](PLAN.md)** (Turkish, goals H0–H11 with acceptance criteria). H1–H5 are pushed and in PR #3 (`h5/panel → main`, CI green, the user merges); H6 is in PR #4 (`h6/site → h5/panel`), H7 in PR #5 (`h7/interaction → h6/site`), all green; H8 code is on `h8/seo` (not pushed, docs left: TASKS T7). Work is run by an orchestrator with sub-agents: [docs/ORCHESTRATION.md](docs/ORCHESTRATION.md).
+A freelance job: turning a small FastAPI demo blog (Turkish psychology blog) into a production blog. The goal-based roadmap is **[PLAN.md](PLAN.md)** (Turkish, goals H0–H11 with acceptance criteria). H1–H5 are pushed and in PR #3 (`h5/panel → main`, CI green, the user merges); H6 is in PR #4 (`h6/site → h5/panel`), H7 in PR #5 (`h7/interaction → h6/site`), all green; H8 (SEO) is done locally on `h8/seo` with docs (not pushed; push and PR #6 `h8/seo → h7/interaction` next, TASKS T7). Work is run by an orchestrator with sub-agents: [docs/ORCHESTRATION.md](docs/ORCHESTRATION.md).
 
 **Start here:** [docs/HANDOFF.md](docs/HANDOFF.md), then [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) and [docs/TASKS.md](docs/TASKS.md).
 
