@@ -143,6 +143,7 @@ The admin panel arrives with goal H5. Until then the API can be used from `/docs
 
 ```python
 import httpx
+
 c = httpx.Client(base_url="http://localhost:8000")
 ticket = c.post("/api/v1/auth/login", json={"email": "you@example.com", "password": "..."}).json()["ticket"]
 session = c.post("/api/v1/auth/login/2fa", json={"ticket": ticket, "code": input("Code: ")}).json()
