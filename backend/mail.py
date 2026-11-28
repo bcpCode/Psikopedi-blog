@@ -1,7 +1,7 @@
 """Outgoing e-mail: invitations and password resets.
 
 Backends: "smtp" sends through the configured server (STARTTLS required),
-"console" logs the message (local development), "memory" keeps it in a list
+"console" prints the message (local development), "memory" keeps it in a list
 (tests). Messages are sent after the HTTP response (FastAPI background task),
 so the response time does not reveal whether an address exists.
 """
@@ -34,8 +34,10 @@ class Mailer:
         if backend == "memory":
             self.outbox.append(mail)
         elif backend == "console":
-            log.warning(
-                "E-mail (console backend, not sent)\nTo: %s\nSubject: %s\n\n%s", mail.to, mail.subject, mail.body
+            # Printed, not logged: the log redacts the link's token (logs.py), and local
+            # development needs it. Deployed environments must use SMTP (config.py).
+            print(
+                f"E-mail (console backend, not sent)\nTo: {mail.to}\nSubject: {mail.subject}\n\n{mail.body}", flush=True
             )
         else:
             self._send_smtp(mail)

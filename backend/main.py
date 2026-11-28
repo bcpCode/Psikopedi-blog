@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import repository
+from . import logs, repository
 from .botcheck import TURNSTILE_ORIGIN, make_bot_check
 from .config import Settings, get_settings
 from .database import ensure_schema_is_current, make_engine, make_session_factory, session_dependency
@@ -67,6 +67,7 @@ def make_redis(settings: Settings) -> redis.Redis:
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    logs.install()  # before anything logs: no e-mail, full IP or token in any log line
     settings = settings or get_settings()
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)

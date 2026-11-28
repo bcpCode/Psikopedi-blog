@@ -1,12 +1,19 @@
 """H9 hardening: the strict CSP, violation reports, request size limits and the other headers."""
 
+import datetime as dt
 import logging
 import re
 
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from backend import worker
 from backend.headers import REPORT_PATH
+from backend.logs import redact
+from backend.models import EmailToken, UserSession
 from backend.templating import focal_classes
 
-from .conftest import BASE_URL
+from .conftest import APP_URL, BASE_URL, make_settings, sign_in
 from .test_seo import PRODUCTION
 
 POSTS = "/api/v1/admin/posts"
@@ -119,3 +126,106 @@ def test_https_sites_upgrade_requests_and_may_preload_hsts(make_client):
     assert "preload" not in res.headers["Strict-Transport-Security"]
     preload = make_client(**PRODUCTION, hsts_preload=True).get("/", headers={"host": "example.com"})
     assert preload.headers["Strict-Transport-Security"] == "max-age=31536000; includeSubDomains; preload"
+
+
+# --- Logs ------------------------------------------------------------------
+
+
+def test_redaction_of_personal_data_and_secrets():
+    token = "q8Zr4kP2wX9mN7vB3cL6tY1uI5oE0aS8dF2gH4jK6lZ"
+    line = (
+        f"login failed for ayse.yilmaz@example.com from 85.105.12.34 and 2001:db8:85a3:0:0:8a2e:370:7334; "
+        f"GET /panel/sifre?token={token}&x=1; cookie __Host-psikopedi_session={token}; "
+        f'{{"password": "hunter2", "code": "123456"}}; Authorization: Bearer eyJhbGciOi.abc.def; bare {token}'
+    )
+    out = redact(line)
+    for secret in ("ayse.yilmaz", "example.com", "85.105.12.34", "8a2e", token, "hunter2", "123456", "eyJhbGciOi"):
+        assert secret not in out, secret
+    assert "85.105.12.x" in out and "2001:db8:85a3::x" in out and "[email]" in out
+    # What makes logs useful stays: slugs, hex digests (asset names), times.
+    kept = "GET /yazi/kaygi-ve-uyku-iliskisi-hakkinda-bilmeniz-gerekenler-2024 /static/site.3f9a2b7c4d5e6f708192a3b4c5d6e7f8.css 12:34:56"
+    assert redact(kept) == kept
+
+
+def test_every_log_record_is_redacted(client, caplog):
+    """Installed by create_app: application loggers, uvicorn's access log and tracebacks."""
+    from uvicorn.logging import AccessFormatter
+
+    with caplog.at_level(logging.INFO):
+        logging.getLogger("psikopedi.test").warning("user %s signed in", "ali@example.org")
+        logging.getLogger("uvicorn.access").info(
+            '%s - "%s %s HTTP/%s" %d',
+            "85.105.12.34:5151",
+            "GET",
+            "/onizleme?token=Abc123Abc123Abc123Abc123Abc123Abc12",
+            "1.1",
+            200,
+        )
+        try:
+            raise ValueError("duplicate key (email)=(veli@example.org)")
+        except ValueError:
+            logging.getLogger("psikopedi.test").exception("could not save")
+    app, access, failed = caplog.records[-3:]
+    assert app.getMessage() == "user [email] signed in"
+    formatted = AccessFormatter(fmt="%(client_addr)s %(request_line)s %(status_code)s").format(access)
+    assert "85.105.12.x" in formatted and "Abc123" not in formatted and "200" in formatted
+    assert "veli@" not in caplog.text and "[email]" in failed.exc_text
+
+
+def test_console_e_mails_keep_their_links(capsys):
+    """Local development reads invitation links from the console, so they are printed, not logged."""
+    from backend.mail import Mail, Mailer
+
+    Mailer(make_settings(mail_backend="console")).send(
+        Mail(
+            to="yeni@example.org",
+            subject="Davet",
+            body="https://x/panel/davet?token=Abc123Abc123Abc123Abc123Abc123Abc12",
+        )
+    )
+    assert "token=Abc123Abc123Abc123Abc123Abc123Abc12" in capsys.readouterr().out
+
+
+# --- Cleanup ---------------------------------------------------------------
+
+
+def test_cleanup_deletes_ended_sessions_and_spent_links(client, editor, clean_db):
+    sign_in(client, editor)
+    now = dt.datetime.now(dt.UTC)
+    old = now - dt.timedelta(days=8)
+    with Session(clean_db) as db, db.begin():
+        db.add_all(
+            [
+                UserSession(user_id=editor.id, token_hash="a" * 64, expires_at=old),
+                UserSession(
+                    user_id=editor.id, token_hash="b" * 64, expires_at=now + dt.timedelta(days=1), revoked_at=old
+                ),
+                UserSession(user_id=editor.id, token_hash="c" * 64, expires_at=now - dt.timedelta(days=1)),  # recent
+                EmailToken(user_id=editor.id, purpose="reset", token_hash="d" * 64, expires_at=old),
+                EmailToken(user_id=editor.id, purpose="invite", token_hash="e" * 64, expires_at=now, used_at=old),
+                EmailToken(
+                    user_id=editor.id, purpose="reset", token_hash="f" * 64, expires_at=now + dt.timedelta(hours=1)
+                ),
+            ]
+        )
+    # As the application role, the way the worker runs.
+    engine = create_engine(APP_URL)
+    try:
+        assert worker.clean_up(sessionmaker(bind=engine)) == {"sessions": 2, "email_tokens": 2}
+    finally:
+        engine.dispose()
+    with Session(clean_db) as db:
+        hashes = set(db.scalars(select(UserSession.token_hash))) | set(db.scalars(select(EmailToken.token_hash)))
+    assert {"c" * 64, "f" * 64} <= hashes and not {"a" * 64, "b" * 64, "d" * 64, "e" * 64} & hashes
+    assert len(client.get("/api/v1/auth/sessions").json()) == 1  # the live session is untouched
+
+
+def test_queries_have_a_time_limit(clean_db):
+    from backend.database import make_engine
+
+    engine = make_engine(APP_URL)
+    try:
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("SHOW statement_timeout").scalar() == "15s"
+    finally:
+        engine.dispose()
