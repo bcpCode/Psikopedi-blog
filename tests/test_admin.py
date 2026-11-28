@@ -88,3 +88,25 @@ def test_create_with_category_and_reject_unknown(client, auth_headers):
         f"/api/admin/articles/{ok.json()['id']}", json={"category": "farkindalik"}, headers=auth_headers
     )
     assert patched.json()["category"] == "farkindalik"
+
+
+def test_huge_item_ids_are_rejected(client, auth_headers):
+    too_big = 2**31
+    assert client.patch(f"/api/admin/articles/{too_big}", json={"title": "x"}, headers=auth_headers).status_code == 422
+    assert client.delete(f"/api/admin/articles/{too_big}", headers=auth_headers).status_code == 422
+
+
+@pytest.mark.parametrize("field", ["title", "summary", "content", "author"])
+def test_nul_characters_in_body_are_rejected(client, auth_headers, field):
+    payload = {"title": "ok", field: "a\x00b"}
+    assert client.post("/api/admin/articles", json=payload, headers=auth_headers).status_code == 422
+
+
+def test_long_titles_get_slugs_that_fit_the_column(client, auth_headers):
+    title = "Çok uzun bir başlık " * 10  # 200 characters
+    slugs = [
+        client.post("/api/admin/articles", json={"title": title[:200]}, headers=auth_headers).json()["slug"]
+        for _ in range(2)
+    ]
+    assert all(len(s) <= 200 for s in slugs)
+    assert slugs[1] == f"{slugs[0]}-2"

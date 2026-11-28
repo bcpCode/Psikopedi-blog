@@ -6,6 +6,12 @@ from sqlalchemy.orm import Session
 from .models import Article
 from .utils import slugify
 
+# Largest value of a PostgreSQL `integer` column; bigger ids cannot exist and
+# would make the query itself fail.
+MAX_ID = 2**31 - 1
+SLUG_MAX = 200
+_SLUG_SUFFIX_ROOM = 10  # "-" plus up to nine digits
+
 
 def list_articles(
     db: Session, q: str | None, limit: int, offset: int, category: str | None = None
@@ -29,7 +35,7 @@ def category_counts(db: Session) -> dict[str, int]:
 
 
 def get_by_id_or_slug(db: Session, id_or_slug: str) -> Article | None:
-    if id_or_slug.isdigit():
+    if id_or_slug.isdigit() and int(id_or_slug) <= MAX_ID:
         article = db.get(Article, int(id_or_slug))
         if article:
             return article
@@ -38,7 +44,7 @@ def get_by_id_or_slug(db: Session, id_or_slug: str) -> Article | None:
 
 def unique_slug(db: Session, wanted: str, exclude_id: int | None = None) -> str:
     """Return `wanted` (slugified), suffixed with -2, -3, ... if already taken."""
-    base = slugify(wanted)
+    base = slugify(wanted)[: SLUG_MAX - _SLUG_SUFFIX_ROOM].rstrip("-")
     stmt = select(Article.slug).where(or_(Article.slug == base, Article.slug.like(f"{base}-%")))
     if exclude_id is not None:
         stmt = stmt.where(Article.id != exclude_id)

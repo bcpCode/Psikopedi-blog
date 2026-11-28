@@ -3,13 +3,16 @@
 A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style frontend. Readers browse short articles by category; a single admin writes them through a JWT-protected API.
 
 [![CI](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml/badge.svg)](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-43%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-74%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SQLAlchemy%202-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ![Filtering by category, searching and opening an article](docs/screenshots/demo-desktop.gif)
+
+> **Status:** being turned into a production blog. The goal-based roadmap is in [PLAN.md](PLAN.md) (Turkish). Done so far: H1, a real PostgreSQL database with migrations.
 
 ## Why I built this
 
@@ -56,12 +59,13 @@ flowchart LR
         Routers --> Repo[repository.py]
         Repo --> ORM[SQLAlchemy models]
     end
-    ORM --> DB[(SQLite in WAL mode)]
+    ORM --> DB[(PostgreSQL)]
+    Alembic[Alembic migrations] -. schema owner role .-> DB
 ```
 
 One process serves both the API and the frontend, so there is no CORS setup and nothing to build: the frontend is plain ES modules.
 
-**Stack:** Python, FastAPI, SQLAlchemy 2, Pydantic, PyJWT, bcrypt, SQLite · vanilla JavaScript, GSAP for small animations, DOMPurify for article HTML · pytest, Ruff, GitHub Actions, Docker, Render
+**Stack:** Python, FastAPI, SQLAlchemy 2, Alembic, psycopg 3, Pydantic, PyJWT, bcrypt, PostgreSQL 17 · vanilla JavaScript, GSAP for small animations, DOMPurify for article HTML · pytest, Ruff, mypy, GitHub Actions (CodeQL, pip-audit, Trivy, gitleaks), Docker Compose
 
 ```
 backend/
@@ -71,13 +75,16 @@ backend/
   security.py       bcrypt check, JWT issue and verify
   ratelimit.py      failed-login limiter
   headers.py        CSP and security headers
-  database.py       engine, sessions, small column migration
+  database.py       engine, sessions, schema version check
+  migrations/       Alembic migrations
+  cli.py            management commands (seed, import-sqlite)
   models.py, schemas.py, categories.py, seed.py, config.py
 frontend/
   index.html, article.html, home.js, article.js, app.js
   illustrations.js  the drawings
   style.css         the comic theme
-scripts/load_test.py
+deploy/postgres/init-db.sh   database roles and grants
+scripts/load_test.py, backup.sh, restore.sh
 tests/
 ```
 
@@ -90,17 +97,28 @@ docker compose up --build
 # http://localhost:8000
 ```
 
-The site and public API work right away with sample articles. To enable the admin API, copy `.env.example` to `.env`, fill in the three admin values (below) and run the command again.
+This starts PostgreSQL, applies the migrations, adds the sample articles to an empty database and starts the site. To enable the admin API, copy `.env.example` to `.env`, fill in the three admin values (below) and run the command again.
 
-Without Docker:
+Without Docker for the app (the database still runs in Docker):
 
 ```bash
+docker compose up -d db                                         # PostgreSQL on 127.0.0.1:5432
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env
+cp .env.example .env                                            # local database URLs are already filled in
 python -m backend.hash_password                                 # -> ADMIN_PASSWORD_HASH
 python -c "import secrets; print(secrets.token_urlsafe(48))"    # -> JWT_SECRET
-uvicorn backend.main:app --reload
+alembic upgrade head
+python -m backend.cli seed
+uvicorn backend.main:create_app --factory --reload
+```
+
+**The database has two roles.** `psikopedi_migrator` owns the schema and is the only role that can change it; Alembic and maintenance commands use it (`MIGRATION_DATABASE_URL`). The web process connects as `psikopedi_app`, which can only read and write rows (`DATABASE_URL`). `deploy/postgres/init-db.sh` creates both. The app checks at startup that the schema is migrated to the latest revision and refuses to start otherwise.
+
+Moving data from the old SQLite version keeps article ids, so old links still work:
+
+```bash
+python -m backend.cli import-sqlite psikopedi.db
 ```
 
 Writing an article from the command line:
@@ -132,26 +150,31 @@ The full API is documented at `/docs` while the server runs.
 
 | Variable | Default | |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///psikopedi.db` | Any SQLAlchemy URL |
+| `ENVIRONMENT` | `local` | `local`, `test`, `staging` or `production`; deployed ones hide `/docs` |
+| `DATABASE_URL` | required | PostgreSQL URL for the app role |
+| `MIGRATION_DATABASE_URL` | | PostgreSQL URL for the schema owner; never set it for the web process |
 | `ADMIN_USERNAME` | | Admin login name |
 | `ADMIN_PASSWORD_HASH` | | From `python -m backend.hash_password` |
-| `JWT_SECRET` | | Random string that signs tokens |
+| `JWT_SECRET` | | Random string of at least 32 characters that signs tokens |
 | `JWT_EXPIRE_MINUTES` | `60` | Token lifetime |
 | `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` | `5` / `300` | Failed logins allowed per IP |
-| `ENABLE_HSTS` | `false` | Turn on behind HTTPS |
+| `ENABLE_HSTS` | `false` | Turn on behind HTTPS; required in production |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxies whose `X-Forwarded-For` is trusted |
 | `CORS_ORIGINS` | | Only if the frontend is hosted elsewhere |
-| `SEED_SAMPLE_DATA` | `true` | Sample articles for an empty database |
 
 </details>
 
-**Deploying:** `render.yaml` is a Render Blueprint. Create a Blueprint from the repo and set `ADMIN_PASSWORD_HASH` in the dashboard; the JWT secret is generated for you.
+**Deploying:** production hosting is goal H10 in the plan. Until then the compose file is for local development only.
 
-**Tests:** `pytest` runs 43 tests, each against its own temporary database. CI also runs Ruff, the suite on Python 3.11 to 3.13, a Docker build with a smoke test, and a load test at 100 concurrent requests.
+**Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump`; `scripts/restore.sh` restores one into an empty database.
+
+**Tests:** `pytest` runs 74 tests against a real PostgreSQL (`docker compose up -d db` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema and that the models match the migrations. CI runs Ruff, mypy, pip-audit, the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
 
 ## Technical decisions
 
-**SQLite instead of Postgres.** One writer (the admin) and many readers is exactly what SQLite handles well, and WAL mode lets reads continue during a write. It keeps the project to a single container. Everything goes through SQLAlchemy, so moving to Postgres is a `DATABASE_URL` change.
+**PostgreSQL instead of SQLite.** The first version used SQLite: one writer and many readers. The roadmap adds comments, likes and several authors, which means concurrent writes, plus Turkish full-text search and JSON columns. PostgreSQL handles all of that, and its role system lets the web process run without the right to change the schema.
+
+**Migrations as a separate step.** The web process never creates or alters tables. `alembic upgrade head` runs before it starts (the `migrate` service in compose), and the app refuses to start against an older schema, so a forgotten migration fails loudly instead of half-working.
 
 **One admin from environment variables instead of a users table.** The blog has one author. A users table would mean registration, password resets and roles that nothing uses yet. The admin's password is stored only as a bcrypt hash, and the API stays closed until it is set.
 
@@ -162,12 +185,10 @@ The full API is documented at `/docs` while the server runs.
 ## Known limitations
 
 - Rate limiting lives in process memory, so it only works with a single instance.
-- On Render's free plan the disk is wiped on every deploy; articles return to the samples unless you attach a disk or use Postgres.
 - There is no admin panel yet; writing happens through the API.
 - Logging out does not revoke a token; it simply expires.
-- Schema changes beyond adding columns would need a real migration tool such as Alembic.
 
-Next up: an admin panel on top of the existing API, Alembic migrations, and tags.
+Next up: see [PLAN.md](PLAN.md). H2 replaces the single admin with team accounts, sessions and two-factor login; H3 adds drafts, scheduling, featured posts and tags.
 
 ## License
 

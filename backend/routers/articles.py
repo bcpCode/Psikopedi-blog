@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from .. import repository
 from ..categories import CATEGORIES
-from ..schemas import ArticleOut, CategoryOut
+from ..schemas import NO_NUL, ArticleOut, CategoryOut
 
 router = APIRouter(prefix="/api", tags=["articles"])
 
@@ -21,8 +21,10 @@ async def get_db(request: Request):
 @router.get("/articles", response_model=list[ArticleOut])
 def list_articles(
     response: Response,
-    q: str | None = Query(default=None, max_length=100, description="Search in title, summary and content"),
-    category: str | None = Query(default=None, max_length=50, description="Filter by category slug"),
+    q: str | None = Query(
+        default=None, max_length=100, pattern=NO_NUL, description="Search in title, summary and content"
+    ),
+    category: str | None = Query(default=None, max_length=50, pattern=NO_NUL, description="Filter by category slug"),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -35,7 +37,10 @@ def list_articles(
 
 
 @router.get("/articles/{id_or_slug}", response_model=ArticleOut)
-def get_article(id_or_slug: str, db: Session = Depends(get_db)):
+def get_article(
+    id_or_slug: str = Path(max_length=repository.SLUG_MAX, pattern=NO_NUL),
+    db: Session = Depends(get_db),
+):
     """Return a single article by numeric id or slug."""
     with db.begin():
         article = repository.get_by_id_or_slug(db, id_or_slug)

@@ -1,9 +1,6 @@
-from fastapi.testclient import TestClient
+import pytest
 
-from backend.main import create_app
 from backend.seed import SAMPLE_ARTICLES
-
-from .conftest import make_settings
 
 
 def test_health(client):
@@ -43,16 +40,17 @@ def test_search(client):
     assert client.get("/api/articles", params={"q": "yokboyle"}).json() == []
 
 
-def test_data_persists_across_app_restarts(tmp_path, auth_headers, client):
+def test_data_persists_across_app_restarts(make_client, auth_headers, client):
     created = client.post("/api/admin/articles", json={"title": "Kalıcı Yazı"}, headers=auth_headers).json()
-    with TestClient(create_app(make_settings(tmp_path))) as restarted:
-        assert restarted.get(f"/api/articles/{created['slug']}").status_code == 200
-        assert restarted.get("/api/articles").headers["X-Total-Count"] == str(len(SAMPLE_ARTICLES) + 1)
+    restarted = make_client()
+    assert restarted.get(f"/api/articles/{created['slug']}").status_code == 200
+    assert restarted.get("/api/articles").headers["X-Total-Count"] == str(len(SAMPLE_ARTICLES) + 1)
 
 
-def test_seeding_can_be_disabled(tmp_path):
-    with TestClient(create_app(make_settings(tmp_path, seed_sample_data=False))) as c:
-        assert c.get("/api/articles").json() == []
+def test_empty_database(make_client):
+    c = make_client(seed=False)
+    assert c.get("/api/articles").json() == []
+    assert all(cat["count"] == 0 for cat in c.get("/api/categories").json())
 
 
 def test_frontend_is_served(client):
@@ -92,26 +90,28 @@ def test_security_headers(client):
     assert "'unsafe-inline'" in client.get("/docs").headers["Content-Security-Policy"]
 
 
-def test_hsts_when_enabled(tmp_path):
-    with TestClient(create_app(make_settings(tmp_path, enable_hsts=True))) as c:
-        assert c.get("/api/health").headers["Strict-Transport-Security"].startswith("max-age=")
+def test_hsts_when_enabled(make_client):
+    c = make_client(enable_hsts=True)
+    assert c.get("/api/health").headers["Strict-Transport-Security"].startswith("max-age=")
 
 
-def test_old_database_gets_category_column(tmp_path):
-    import sqlite3
+def test_api_docs_are_hidden_when_deployed(make_client):
+    c = make_client(environment="staging")
+    assert c.get("/docs").status_code == 404
+    assert c.get("/openapi.json").status_code == 404
 
-    db = tmp_path / "test.db"
-    con = sqlite3.connect(db)
-    con.execute(
-        "CREATE TABLE articles (id INTEGER PRIMARY KEY, slug VARCHAR(200) UNIQUE, title VARCHAR(200), "
-        "author VARCHAR(100), date DATE, summary VARCHAR(500), content TEXT, image_url VARCHAR(500), "
-        "created_at DATETIME, updated_at DATETIME)"
-    )
-    con.execute(
-        "INSERT INTO articles (slug, title, author, date, summary, content, image_url) "
-        "VALUES ('eski', 'Eski', 'A', '2025-01-01', '', '', '')"
-    )
-    con.commit()
-    con.close()
-    with TestClient(create_app(make_settings(tmp_path))) as c:
-        assert c.get("/api/articles/eski").json()["category"] == "kisisel-gelisim"
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/api/articles/99999999999999999999",  # beyond PostgreSQL integer range
+        "/api/articles/2147483648",
+    ],
+)
+def test_huge_ids_are_not_found(client, url):
+    assert client.get(url).status_code == 404
+
+
+@pytest.mark.parametrize("url", ["/api/articles?q=a%00b", "/api/articles?category=a%00b", "/api/articles/a%00b"])
+def test_nul_characters_are_rejected(client, url):
+    assert client.get(url).status_code == 422

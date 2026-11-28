@@ -2,11 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
-from fastapi.testclient import TestClient
 
-from backend.main import create_app
-
-from .conftest import ADMIN_PASSWORD, ADMIN_USER, make_settings
+from .conftest import ADMIN_PASSWORD, ADMIN_USER
 
 
 def test_login_returns_bearer_token(client):
@@ -29,10 +26,10 @@ def test_me_requires_token(client, auth_headers):
 
 
 @pytest.mark.parametrize("missing", ["admin_username", "admin_password_hash", "jwt_secret"])
-def test_admin_api_fails_closed_when_not_configured(tmp_path, missing):
-    with TestClient(create_app(make_settings(tmp_path, **{missing: ""}))) as c:
-        assert c.post("/api/auth/login", json={"username": ADMIN_USER, "password": ADMIN_PASSWORD}).status_code == 503
-        assert c.post("/api/admin/articles", json={"title": "x"}).status_code == 503
+def test_admin_api_fails_closed_when_not_configured(make_client, missing):
+    c = make_client(**{missing: ""})
+    assert c.post("/api/auth/login", json={"username": ADMIN_USER, "password": ADMIN_PASSWORD}).status_code == 503
+    assert c.post("/api/admin/articles", json={"title": "x"}).status_code == 503
 
 
 def _token(settings, **claims):
@@ -63,19 +60,19 @@ def test_rejects_unsigned_token(client):
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
 
 
-def test_login_is_rate_limited_after_failures(tmp_path):
-    with TestClient(create_app(make_settings(tmp_path, login_max_attempts=3))) as c:
-        for _ in range(3):
-            assert c.post("/api/auth/login", json={"username": ADMIN_USER, "password": "x"}).status_code == 401
-        blocked = c.post("/api/auth/login", json={"username": ADMIN_USER, "password": ADMIN_PASSWORD})
-        assert blocked.status_code == 429
-        assert int(blocked.headers["Retry-After"]) > 0
+def test_login_is_rate_limited_after_failures(make_client):
+    c = make_client(login_max_attempts=3)
+    for _ in range(3):
+        assert c.post("/api/auth/login", json={"username": ADMIN_USER, "password": "x"}).status_code == 401
+    blocked = c.post("/api/auth/login", json={"username": ADMIN_USER, "password": ADMIN_PASSWORD})
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
 
 
-def test_successful_login_resets_failures(tmp_path):
-    with TestClient(create_app(make_settings(tmp_path, login_max_attempts=3))) as c:
-        for _ in range(2):
-            c.post("/api/auth/login", json={"username": ADMIN_USER, "password": "x"})
-        assert c.post("/api/auth/login", json={"username": ADMIN_USER, "password": ADMIN_PASSWORD}).status_code == 200
-        for _ in range(2):
-            assert c.post("/api/auth/login", json={"username": ADMIN_USER, "password": "x"}).status_code == 401
+def test_successful_login_resets_failures(make_client):
+    c = make_client(login_max_attempts=3)
+    for _ in range(2):
+        c.post("/api/auth/login", json={"username": ADMIN_USER, "password": "x"})
+    assert c.post("/api/auth/login", json={"username": ADMIN_USER, "password": ADMIN_PASSWORD}).status_code == 200
+    for _ in range(2):
+        assert c.post("/api/auth/login", json={"username": ADMIN_USER, "password": "x"}).status_code == 401

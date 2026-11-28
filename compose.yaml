@@ -1,13 +1,61 @@
+# Local development stack: `docker compose up --build`, then http://localhost:8000
+#
+# The passwords below are local-only defaults. Deployed environments set their
+# own values (see .env.example) and never use these.
+
+name: psikopedi # fixed project name, so image names do not depend on the checkout folder
+
+x-db-passwords: &db-passwords
+  MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:-local-migrator-password}
+  APP_DB_PASSWORD: ${APP_DB_PASSWORD:-local-app-password}
+
 services:
+  db:
+    image: postgres:17
+    environment:
+      <<: *db-passwords
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-superuser-password}
+      # A second database for the test suite, so tests never touch dev data.
+      PSIKOPEDI_DATABASES: psikopedi psikopedi_test
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init-db.sh:/docker-entrypoint-initdb.d/10-init-db.sh:ro
+    ports:
+      - "127.0.0.1:5432:5432" # reachable from this machine only (tests, psql)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d psikopedi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: apply migrations, then add the sample articles to an empty database.
+  migrate:
+    build: .
+    command: ["sh", "-c", "alembic upgrade head && python -m backend.cli seed --if-empty"]
+    environment: &app-env
+      ENVIRONMENT: local
+      DATABASE_URL: postgresql://psikopedi_app:${APP_DB_PASSWORD:-local-app-password}@db:5432/psikopedi
+      MIGRATION_DATABASE_URL: postgresql://psikopedi_migrator:${MIGRATOR_PASSWORD:-local-migrator-password}@db:5432/psikopedi
+    env_file:
+      - path: .env
+        required: false # the public site works without it; the admin API needs it
+    depends_on:
+      db:
+        condition: service_healthy
+
   web:
     build: .
     ports:
       - "8000:8000"
+    environment:
+      <<: *app-env
+      MIGRATION_DATABASE_URL: "" # the web process never gets schema rights
     env_file:
       - path: .env
-        required: false # the public site works without it; admin needs it
-    volumes:
-      - psikopedi-data:/app/data
+        required: false
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
-  psikopedi-data:
+  pgdata:

@@ -1,0 +1,10 @@
+# Secret scanning (gitleaks) on top of its default rules.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fixed values that only exist for tests and local development"
+regexes = [
+    '''test-secret-that-is-long-enough-for-hs256''',
+    '''local-(app|migrator|superuser)-password''',
+]

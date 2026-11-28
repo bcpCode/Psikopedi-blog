@@ -5,24 +5,20 @@ on:
     branches: [main, master]
   pull_request:
 
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
-      - run: pip install -r requirements-dev.txt
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: pytest -q
+permissions:
+  contents: read
 
-  load:
+# Same role passwords as compose.yaml, so the test defaults work unchanged.
+env:
+  PGHOST: localhost
+  PGUSER: postgres
+  PGPASSWORD: postgres
+  MIGRATOR_PASSWORD: local-migrator-password
+  APP_DB_PASSWORD: local-app-password
+  PYTHONUTF8: "1"
+
+jobs:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,9 +27,62 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - name: Known vulnerabilities in dependencies
+        run: pip-audit -r requirements.txt
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Create roles and databases
+        run: PSIKOPEDI_DATABASES="psikopedi_test" sh deploy/postgres/init-db.sh
+      - run: pytest -q
+
+  load:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://psikopedi_app:local-app-password@localhost:5432/psikopedi
+      MIGRATION_DATABASE_URL: postgresql://psikopedi_migrator:local-migrator-password@localhost:5432/psikopedi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: sh deploy/postgres/init-db.sh
+      - run: alembic upgrade head
+      - run: python -m backend.cli seed
       - name: Concurrent load test (fails on any error)
         run: |
-          DATABASE_URL=sqlite:///./load.db uvicorn backend.main:app --port 8000 --log-level warning &
+          MIGRATION_DATABASE_URL= uvicorn backend.main:create_app --factory --port 8000 --log-level warning &
           for i in $(seq 1 20); do curl -fs localhost:8000/api/health && break; sleep 1; done
           python scripts/load_test.py http://127.0.0.1:8000 --concurrency 100 --requests 2000
 
@@ -41,10 +90,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t psikopedi-blog .
-      - name: Smoke test the container
+      - name: Start the compose stack from scratch
+        run: docker compose up --build --wait --wait-timeout 180 web
+      - name: Smoke test
         run: |
-          docker run -d --name app -p 8000:8000 psikopedi-blog
-          for i in $(seq 1 20); do curl -fs localhost:8000/api/health && break; sleep 1; done
+          curl -fs localhost:8000/api/health
           curl -fs localhost:8000/api/articles | grep -q basarinin-psikolojisi
-          docker rm -f app
+          curl -fs localhost:8000/ | grep -q Psikopedi
+      - name: Scan the image for known vulnerabilities
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1
+          image --quiet --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 psikopedi-web:latest
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+      - run: docker compose down -v
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # scan the whole history, not just the last commit
+      - name: Scan for committed secrets
+        run: >-
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2
+          detect --source /repo --config /repo/.gitleaks.toml --no-banner --redact

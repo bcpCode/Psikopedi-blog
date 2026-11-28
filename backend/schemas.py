@@ -22,8 +22,23 @@ def _check_category(value: str | None) -> str | None:
 
 _TAG_RE = re.compile(r"<[^>]+>")
 
+# PostgreSQL text cannot hold NUL characters; reject them as invalid input (422)
+# instead of letting the database driver fail the request (500).
+NO_NUL = r"^[^\x00]*$"
 
-class ArticleCreate(BaseModel):
+
+class Input(BaseModel):
+    """Base for request bodies."""
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def _no_nul(cls, value):
+        if isinstance(value, str) and "\x00" in value:
+            raise ValueError("must not contain NUL characters")
+        return value
+
+
+class ArticleCreate(Input):
     title: str = Field(min_length=1, max_length=200)
     author: str = Field(default="Psikopedi", max_length=100)
     date: Date | None = None
@@ -37,7 +52,7 @@ class ArticleCreate(BaseModel):
     _category = field_validator("category")(_check_category)
 
 
-class ArticleUpdate(BaseModel):
+class ArticleUpdate(Input):
     """Partial update: only the fields that are sent are changed."""
 
     title: str | None = Field(default=None, min_length=1, max_length=200)
@@ -66,7 +81,7 @@ class ArticleOut(BaseModel):
     image_url: str
     category: str
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]  # pydantic documents this pattern
     @property
     def reading_minutes(self) -> int:
         """Estimated reading time at ~200 words per minute, at least one minute."""
@@ -81,12 +96,12 @@ class CategoryOut(BaseModel):
     count: int
 
 
-class LoginRequest(BaseModel):
+class LoginRequest(Input):
     username: str
     password: str
 
 
 class Token(BaseModel):
     access_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105  (an OAuth token type, not a secret)
     expires_in: int

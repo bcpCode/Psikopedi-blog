@@ -1,0 +1,19 @@
+# Tool configuration only; the app is not packaged. Ruff reads ruff.toml.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+filterwarnings = [
+    "error::sqlalchemy.exc.SAWarning",
+    # Raised by Starlette's TestClient itself, nothing to fix on our side.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["backend", "scripts"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true

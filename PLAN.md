@@ -205,22 +205,25 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 
 **Amaç:** Uygulamanın gerçek bir PostgreSQL üzerinde, göçlerle yönetilen bir şemayla çalışması; yerelde tek komutla ayağa kalkması.
 
-- [ ] `compose.yaml`: `app`, `worker`, `postgres:17`, `redis:7`, `caddy`. Postgres ve Redis için sağlık kontrolleri ve kalıcı volume'ler.
-- [ ] Alembic kurulsun; mevcut şema ilk göç olsun. `add_missing_columns` ve `create_all` kaldırılsın. Göçler deploy sırasında ayrı bir adımda çalışsın (uygulama açılışında değil).
-- [ ] psycopg 3 ve bağlantı havuzu ayarları; uygulama DB kullanıcısı yalnızca kendi şemasında DML yetkili, DDL'i yalnızca göç kullanıcısı yapabilsin.
-- [ ] Eklentiler: `citext`, `unaccent`, `pg_trgm`. Türkçe sıralama için ICU `tr-TR-x-icu` collation.
-- [ ] Ayarlar yeniden düzenlensin: `pydantic-settings` ile ortam bazlı, eksik kritik ayarda uygulama açılmasın (fail fast). `SECRET_KEY` en az 32 bayt olmalı.
-- [ ] Testler gerçek PostgreSQL'e karşı çalışsın: CI'da `services: postgres`, yerelde Compose. Her test transaction içinde koşup geri alınsın (hızlı izolasyon).
-- [ ] Mevcut SQLite verisini (8 yazı) yeni şemaya taşıyan tek seferlik betik.
-- [ ] `seed` komutu yalnızca `local`/`staging`'de çalışsın; üretimde örnek veri asla oluşmasın.
-- [ ] Yönetim komutları için bir CLI (`python -m backend.cli`): `create-admin`, `seed`, `reindex-search`, `revoke-sessions`.
-- [ ] Yedekleme betiği taslağı (`pg_dump`, şifreli, sıkıştırılmış); geri yükleme provası H10'da.
+- [x] `compose.yaml`: `db` (`postgres:17`, sağlık kontrolü, kalıcı volume), tek seferlik `migrate` servisi ve `web`. Redis H2'de (hız sınırı), arka plan işçisi H3'te (zamanlanmış yayın), Caddy H10'da (TLS) eklenir; kullanılmayan servis şimdiden koşmasın.
+- [x] Alembic kuruldu; mevcut şema ilk göç (`0001`). `add_missing_columns` ve `create_all` kaldırıldı. Göçler ayrı adımda çalışıyor; uygulama açılışta şemanın son sürümde olduğunu kontrol ediyor, değilse açılmıyor.
+- [x] psycopg 3 ve bağlantı havuzu (bağlantı zaman aşımı 10 sn). İki rol (`deploy/postgres/init-db.sh`): `psikopedi_migrator` şemanın sahibi, `psikopedi_app` yalnızca satır okuyup yazabiliyor; `alembic_version` tablosuna da yazamıyor.
+- [x] Eklentiler: `citext`, `unaccent`, `pg_trgm` (ilk göçte). ICU `tr-TR-x-icu` collation resmi Postgres imajında hazır geliyor; H3'te sıralamada kullanılacak.
+- [x] Ayarlar ortam bazlı (`ENVIRONMENT`), geçersiz ayarda uygulama açılmıyor: PostgreSQL dışı URL, 32 karakterden kısa `JWT_SECRET`, üretimde HSTS kapalı. Staging ve üretimde `/docs` kapalı.
+- [x] Testler gerçek PostgreSQL'e karşı çalışıyor: CI'da servis konteyneri, yerelde Compose'daki `psikopedi_test` veritabanı. Uygulama testlerde de yetkisiz rolle çalışıyor. İzolasyon transaction geri alma yerine her testten önce `TRUNCATE` ile: H7'deki eşzamanlı beğeni testleri gerçek commit gerektiriyor.
+- [x] Eski SQLite verisini taşıyan komut: `python -m backend.cli import-sqlite psikopedi.db`. Id'leri koruyor (eski `?id=3` bağlantıları çalışsın), aynı slug'ı atlıyor, tekrar çalıştırılabiliyor.
+- [x] `seed` komutu üretimde reddediyor.
+- [x] CLI (`python -m backend.cli`): `seed`, `import-sqlite`. `create-admin` ve `revoke-sessions` H2'de, `reindex-search` H3'te, ilgili tablolarla birlikte eklenir.
+- [x] Yedekleme (`scripts/backup.sh`, `age` ile şifreli `pg_dump`, 30 gün saklama) ve geri yükleme (`scripts/restore.sh`, yalnızca boş veritabanına) betikleri. Site dışı kopya ve zamanlama H10'da.
+- [x] CI'a eklenenler: mypy, Ruff güvenlik kuralları (`S`), pip-audit, Trivy imaj taraması, tüm geçmişte gitleaks, CodeQL (Python + JS), Dependabot. Docker imajı Debian güvenlik yamalarıyla kuruluyor.
+- [x] PostgreSQL'e geçince çıkan uç durumlar kapatıldı: integer sınırını aşan id, NUL karakterli girdi ve 200 karakteri aşan slug artık 500 yerine 404/422 dönüyor.
 
 **Kabul kriterleri**
-- `docker compose up` ile boş bir makinede site ve DB ayağa kalkıyor.
-- `alembic upgrade head` boş bir DB'de ve taşınan veride hatasız çalışıyor; `alembic downgrade -1` son göçü geri alabiliyor.
-- Tüm testler PostgreSQL üzerinde yeşil; CI'da SQLite kalmadı.
-- Yük testi (100 eşzamanlı istek, 2000 istek) PostgreSQL üzerinde sıfır hatayla geçiyor.
+- [x] `docker compose up` ile boş bir volume'den site ve DB ayağa kalkıyor (yerelde doğrulandı; CI'da `docker` işi aynısını yapıyor).
+- [x] `alembic upgrade head` boş bir DB'de ve taşınan veride hatasız çalışıyor; `alembic downgrade -1` son göçü geri alabiliyor. Test oturumu her seferinde `base`'e inip `head`'e çıkıyor; `alembic check` modellerle göçlerin uyuştuğunu test ediyor.
+- [x] Tüm testler (74) PostgreSQL üzerinde yeşil; projede SQLite yalnızca eski verinin taşınması için okunuyor.
+- [x] Yük testi (100 eşzamanlı, 2000 istek) PostgreSQL üzerinde sıfır hatayla geçti (yerelde, Docker Desktop: p50 502 ms, p95 2,4 sn; hız hedefi H10'da staging'de ölçülecek).
+- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
 
 ---
 
@@ -253,6 +256,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [ ] Nesne düzeyinde kontrol: yazar yalnızca kendi yazısını düzenleyebilir; kontrol sorgu katmanında yapılır, yalnızca arayüzde değil.
 
 **Kötüye kullanıma karşı**
+- [ ] Compose'a `redis:7` servisi (sağlık kontrolü ile) ve `REDIS_URL` ayarı.
 - [ ] Redis tabanlı hız sınırı: giriş (IP ve hesap bazında), şifre sıfırlama, davet, ayrıca herkese açık yorum ve beğeni uç noktaları (H7).
 - [ ] CSRF: durum değiştiren her istek için senkronize token (form gizli alanı ya da `X-CSRF-Token` başlığı), ek olarak `SameSite=Lax` ve `Origin` kontrolü.
 - [ ] Denetim kaydı: giriş, başarısız giriş, davet, rol değişikliği, 2FA açma/sıfırlama, parola değişikliği.
@@ -274,6 +278,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [ ] `posts`, `categories`, `tags`, `post_revisions`, `slug_redirects`, `post_sources`, `pages`, `site_settings` tabloları (bölüm 3).
 - [ ] Durum makinesi, geçişler tek bir serviste ve testli:
   `draft → in_review → published`, `draft → scheduled → published`, `published → archived`, `published → draft` (yayından kaldır). Yazar yalnızca `in_review`'a gönderebilir; yayınlama yetkisi editörde.
+- [ ] Arka plan işçisi (`arq`) ve Compose'da `worker` servisi.
 - [ ] Zamanlanmış yayın: arka plan işçisi dakikada bir `scheduled_at <= now()` yazıları yayınlar. Saat dilimi `Europe/Istanbul` olarak gösterilir, UTC saklanır.
 - [ ] Öne çıkarma: `is_featured` + `featured_rank`; ana sayfada 1 büyük + 2–4 ikincil yuva. Panelde sürükle-bırak ile sıralama.
 - [ ] Sabitleme: kategori sayfasında en üste sabitlenen yazı (isteğe bağlı).
@@ -498,7 +503,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 
 **Amaç:** Sitenin üretimde güvenilir çalışması; bir sorun olduğunda fark edilip hızla geri dönülebilmesi.
 
-- [ ] Üretim ortamı (K12): Caddy ile otomatik TLS, HTTP/2–3, gzip/zstd sıkıştırma; statik ve medya için uzun önbellek.
+- [ ] Üretim ortamı (K12): üretim Compose dosyası (yerel varsayılan parolalar olmadan), Caddy ile otomatik TLS, HTTP/2–3, gzip/zstd sıkıştırma; statik ve medya için uzun önbellek.
 - [ ] Staging ortamı: üretimle aynı yapı, ayrı DB, `noindex` ve parola korumalı.
 - [ ] CI/CD: `main`'e birleşince staging'e otomatik deploy; üretime etiketle (`v*`) ve onayla deploy. Göçler deploy'dan önce ayrı adımda; geriye uyumlu göç kuralı (önce ekle, sonra kullan, en son kaldır).
 - [ ] Sağlık uç noktaları: `/healthz` (canlılık), `/readyz` (DB ve Redis erişimi).
