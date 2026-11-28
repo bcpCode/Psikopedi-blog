@@ -4,7 +4,7 @@ For a fresh session continuing this project without the earlier conversation. Re
 
 ## Where things stand (one paragraph)
 
-The original repo was a small FastAPI + SQLite blog with a client-rendered comic-style frontend. Over one long session (2026-11-28) it gained a goal-based plan ([PLAN.md](../PLAN.md)) and five completed goals, each on its own local branch, stacked: PostgreSQL with migrations and least-privilege roles (H1), team accounts with mandatory 2FA and server-side sessions (H2), a content model with a draft → review → publish/schedule workflow, Turkish search and revisions (H3), image uploads and a media library (H4), and a React/Tiptap admin panel at `/panel` (H5). Everything passes locally (296 tests, 4 browser tests, linters, scanners). **Nothing has been pushed**, so CI has never run. Next: ask the user whether to push (T1), fix one verified 500 (T2), then H6, the server-rendered public site (T3).
+The original repo was a small FastAPI + SQLite blog with a client-rendered comic-style frontend. Over one long session (2026-11-28) it gained a goal-based plan ([PLAN.md](../PLAN.md)) and five completed goals, each on its own local branch, stacked: PostgreSQL with migrations and least-privilege roles (H1), team accounts with mandatory 2FA and server-side sessions (H2), a content model with a draft → review → publish/schedule workflow, Turkish search and revisions (H3), image uploads and a media library (H4), and a React/Tiptap admin panel at `/panel` (H5). Everything passes locally and in GitHub Actions: the branches are pushed and [PR #3](https://github.com/bcpasaoglu/Psikopedi-blog/pull/3) (`h5/panel → main`) is green on every job. Next: H6, the server-rendered public site (T3).
 
 ## The user
 
@@ -70,5 +70,5 @@ Earlier e2e runs left test accounts and posts in the local dev database (`psikop
 
 ## Open questions for the user
 
-1. Push the branches and open a PR now? (T1)
+1. Merge PR #3 (H1–H5) into `main`? The user reviews and merges; do not merge it yourself.
 2. Client answers to PLAN.md §7 (domain, hosting, team size, analytics, design).

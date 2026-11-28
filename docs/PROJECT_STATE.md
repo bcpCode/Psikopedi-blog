@@ -30,7 +30,7 @@ Later scope decisions by the user (DECISIONS.md D1–D3): no reader accounts (li
 ## Git
 
 - Remote `origin` = `https://github.com/bcpasaoglu/Psikopedi-blog.git`. `origin/main` = `dd8d645` (the original project).
-- Local branches, each stacked on the previous, **none pushed**:
+- Branches, each stacked on the previous, all pushed to `origin` (2026-11-28). [PR #3](https://github.com/bcpasaoglu/Psikopedi-blog/pull/3) `h5/panel → main` carries H1–H5; every CI job is green:
 
 | Branch | Head | Contents |
 |---|---|---|
@@ -39,10 +39,10 @@ Later scope decisions by the user (DECISIONS.md D1–D3): no reader accounts (li
 | `h2/team-auth` | `44ec2e0` | H2 + format fix |
 | `h3/content` | `6a2e3f1` | H3 + format fix |
 | `h4/media` | `6e96240` | H4 |
-| `h5/panel` | `24aee87` + one commit adding these handoff docs | H5 (current) |
+| `h5/panel` | `24aee87` + handoff docs + the K1/K3 fix + this update | H5; the PR branch |
 
 - Working tree clean apart from ignored files: `.env` (local settings incl. a local SECRET_KEY — never commit), `psikopedi.db*` (the original SQLite data, kept for `import-sqlite`), `media/` (local uploads), `panel/dist/`, `panel/node_modules/`, caches, `.venv/`.
-- The user was asked after H1–H5 whether to push and open a PR; each time they chose to continue with the next goal instead. Pushing is still pending their go-ahead.
+- The user approved pushing and one PR on 2026-11-28. Merging PR #3 is theirs to do.
 
 ## Test results (verified locally)
 
@@ -71,7 +71,6 @@ Per test file (collected): test_articles 20, test_auth 49, test_database 28, tes
 
 ## Unverified
 
-- **GitHub Actions** — never run. Possible first-run failures: Postgres/Redis service networking, `init-db.sh` over TCP in CI (simulated locally once, OK), Playwright `--with-deps` install, `node:22-slim` build stage, artifact passing between `panel` and `e2e` jobs, CodeQL on TypeScript.
 - Python 3.11 and 3.12 locally (only 3.13 used; the Docker image uses 3.12 and works).
 - SMTP mail delivery (only `console` and `memory` backends exercised).
 - Panel interactions not covered by e2e and not clicked through manually: team page actions, settings forms, categories/tags editing, featured drag-and-drop, media page upload and focal-point picker, account page (avatar, password change, sessions), revisions modal restore, bulk actions, mobile layout of the panel.

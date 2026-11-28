@@ -2,7 +2,11 @@
 
 In order. The full goal definitions and acceptance criteria are in [PLAN.md](../PLAN.md) §5 (Turkish); this file is the short, actionable version for the next session.
 
-## T1 — Get CI running (needs the user's go-ahead to push)
+## T1 — Get CI running — done 2026-11-28
+
+Pushed all branches, opened PR #3 (`h5/panel → main`). The first run failed once in `test (3.12)` (the flaky 2FA helper, K3, fixed); the second run was green on every job. H1–H5 CI boxes ticked in PLAN.md.
+
+### Original task
 
 Ask the user (in Turkish) before pushing. Then:
 
@@ -12,7 +16,7 @@ Ask the user (in Turkish) before pushing. Then:
 
 **Done when:** every job in `ci.yml` (`lint`, `test` ×3 Python versions, `panel`, `e2e`, `load`, `docker`, `secrets`) and `codeql.yml` is green; then tick "GitHub Actions'ta tüm işler yeşil" for H1–H5 in PLAN.md.
 
-## T2 — Fix the revision-restore 500 (KNOWN_ISSUES K1)
+## T2 — Fix the revision-restore 500 (KNOWN_ISSUES K1) — done 2026-11-28
 
 In `backend/routers/admin.py::restore_revision`, catch `posts.PostError` like `update_post` does (rollback, 422 with the message). Optionally make `media.usage` also report revisions, or let the panel explain why a restore failed.
 

@@ -224,7 +224,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [x] `alembic upgrade head` boş bir DB'de ve taşınan veride hatasız çalışıyor; `alembic downgrade -1` son göçü geri alabiliyor. Test oturumu her seferinde `base`'e inip `head`'e çıkıyor; `alembic check` modellerle göçlerin uyuştuğunu test ediyor.
 - [x] Tüm testler (74) PostgreSQL üzerinde yeşil; projede SQLite yalnızca eski verinin taşınması için okunuyor.
 - [x] Yük testi (100 eşzamanlı, 2000 istek) PostgreSQL üzerinde sıfır hatayla geçti (yerelde, Docker Desktop: p50 502 ms, p95 2,4 sn; hız hedefi H10'da staging'de ölçülecek).
-- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
+- [x] GitHub Actions'ta tüm işler yeşil (PR #3, 2026-11-28).
 
 ---
 
@@ -272,7 +272,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [x] 2FA'sı olmayan hesap yalnızca 2FA kurabiliyor; diğer her uç nokta `mfa_setup_required` ile 403. Panelin bu kodu görünce kurulum ekranını açması H5'te.
 - [x] Hız sınırları iki uygulama örneği arasında ortak (testle: başarısız denemeler iki örnekte toplanıyor).
 - [x] Uçtan uca yerelde: `docker compose up`, `create-admin`, giriş, 2FA kurulumu, yazı oluşturma, davet (e-posta loga düşüyor), başka siteden istek reddi, çıkış. 156 test, yük testi sıfır hata, pip-audit ve Trivy temiz.
-- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
+- [x] GitHub Actions'ta tüm işler yeşil (PR #3, 2026-11-28).
 
 ---
 
@@ -306,7 +306,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [x] Zamanlanan yazı, saat taklit edilerek tam zamanında yayına giriyor (test); gerçek yığında işçi 20 saniye sonraya zamanlanan yazıyı kendiliğinden yayınladı.
 - [x] Slug değiştirilen yazının eski adresi 301 ile yenisine gidiyor (test ve uçtan uca).
 - [x] 242 test, mypy, Ruff, pip-audit, Trivy temiz; yük testi sıfır hata; mevcut ön yüz yeni API ile konsol hatası olmadan çalışıyor.
-- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
+- [x] GitHub Actions'ta tüm işler yeşil (PR #3, 2026-11-28).
 
 ---
 
@@ -332,7 +332,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [x] `.jpg` uzantılı HTML ve SVG dosyası reddediliyor; EXIF'li (GPS'li) fotoğrafın hiçbir çıktısında EXIF ya da kamera bilgisi yok; 20.000×20.000 piksellik PNG (başlığı büyük, dosyası küçük) reddediliyor. Ayrıca yarım dosya, PDF, çalıştırılabilir dosya ve 10 MB üstü dosya da testli.
 - [x] Yazı içindeki görseller `srcset`/`sizes`, `width`/`height`, `loading="lazy"` ile geliyor (test ve tarayıcıda: tarayıcı WebP'yi seçiyor). Kapağın `fetchpriority="high"` ile gelmesi sayfa şablonunun işi; sunucu tarafı render ile H6'da.
 - [x] 274 test, mypy, Ruff, pip-audit temiz; gerçek yığında H3 verisinin üzerine göç sorunsuz uygulandı; uçtan uca yükleme, kapak, yazı içi görsel ve silme koruması çalışıyor.
-- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
+- [x] GitHub Actions'ta tüm işler yeşil (PR #3, 2026-11-28).
 
 ---
 
@@ -373,7 +373,7 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - [x] Playwright testleri (4): yazı oluşturma → önizleme → zamanlama; oluşturma → yayın → sitede görünme; yazarın yayınlayamayıp incelemeye gönderebilmesi ve yönetim menülerini görmemesi; oturumsuz panelin giriş ekranında istek döngüsüne girmemesi. Her testte tarayıcıda yakalanmamış JavaScript hatası olmadığı da kontrol ediliyor. CI'da ayrı `e2e` işi. Yorum moderasyonu testi H7'de.
 - [x] Panel `noindex` (başlık ve meta etiketi); giriş yapmamış biri `/panel`'de giriş ekranını görüyor. `robots.txt` H8'de.
 - [x] Sunucu tarafında: oturum gerektiren her `/api/v1` yolu, API şemasından otomatik üretilen bir testle oturumsuz istekte 401 döndürüyor (yeni bir uç nokta kendiliğinden kapsanıyor).
-- [ ] GitHub Actions'ta tüm işler yeşil (push edildikten sonra doğrulanacak).
+- [x] GitHub Actions'ta tüm işler yeşil (PR #3, 2026-11-28).
 
 **Bu hedefte yakalanan hatalar:** (1) "her yol bir erişim testine bağlı" testi, bu FastAPI sürümü alt router'ları `app.routes`'ta göstermediği için hiçbir yolu görmüyordu ve boşuna geçiyordu; artık API şemasını kullanıyor ve boş listede kırılıyor. (2) Oturumsuz panel, oturum kontrolü 401 alınca sonsuz istek döngüsüne giriyordu. (3) Araç çubuğu düğmeleri her tuşta yeniden oluşturulduğu için tıklamalar kaybolabiliyordu. (4) Yazı açılır açılmaz "kaydedilmemiş değişiklik" görünüyordu. (5) Sitenin kendi güvenlik başlığı önizleme çerçevesini engelliyordu. Hepsi düzeltildi ve testle korunuyor.
 
