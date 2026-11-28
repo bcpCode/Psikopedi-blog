@@ -20,8 +20,8 @@ Later scope decisions by the user (DECISIONS.md D1–D3): no reader accounts (li
 | H5 Admin panel | Done locally | `panel/` SPA, checklist enforced server-side, preview links, 4 Playwright tests. Comment moderation screen waits for H7. |
 | H6 SSR public site and blog UI | Done; PR #4 green (Lighthouse 100/100/100/100 on 4 pages) | Open: client design approval, dark mode (optional, not built). |
 | H7 Likes and comments | Done; PR #5 green | Open: real Turnstile keys on staging (K18). |
-| H8 SEO | Done locally on `h8/seo`: code, PLAN.md ticks and docs; waiting for push and PR #6 (`h8/seo → h7/interaction`) | CI not run yet. Open: Search Console/Bing and analytics (need the domain and the client), rich-results and share-preview checks (need a public URL), Hakkında/İletişim page text (client). |
-| H9 Security hardening and privacy | Done locally on `h9/security` (code, tests, docs, PLAN.md ticks); not pushed | Strict CSP with nonces, CSP reports, body limits, Host allow list, log redaction, cleanup, security notices, hashed locks, ZAP + SBOM in CI, pen-test tests, ASVS L2 checklist (`docs/security/`). Open: ZAP against staging, Observatory/securityheaders/SSL Labs on the real domain (H10), client acceptance of 27 partial ASVS items, client review of the legal page drafts, CI on push. |
+| H8 SEO | Done; PR #6 green, merged into `main` via #16 | Open: Search Console/Bing and analytics (need the domain and the client), rich-results and share-preview checks (need a public URL), Hakkında/İletişim page text (client). |
+| H9 Security hardening and privacy | Done; PR #7 green, merged into `main` via #16 | Strict CSP with nonces, CSP reports, body limits, Host allow list, log redaction, cleanup, security notices, hashed locks, ZAP + SBOM in CI, pen-test tests, ASVS L2 checklist (`docs/security/`). Open: ZAP against staging, Observatory/securityheaders/SSL Labs on the real domain (H10), client acceptance of 27 partial ASVS items, client review of the legal page drafts, CI on push. |
 | H10 Operations and launch | Not started | No hosting chosen; `render.yaml` was removed in H1. |
 | H11 Handover | Not started | |
 
@@ -42,11 +42,11 @@ H1–H5: every checkbox in PLAN.md ticked, including "GitHub Actions'ta tüm iş
 | `h5/panel` | `c25d806` | H5; the PR branch (PR #3) |
 | `h6/site` | `bb2159f` | H6; PR #4 `h6/site → h5/panel`, green |
 | `h7/interaction` | `621b934` | H7; PR #5 `h7/interaction → h6/site`, green |
-| `h8/seo` | `fe545b7` | H8 + docs; not pushed, no PR yet |
-| `h9/security` | `b81c4b5` + docs commit (current) | H9; not pushed, no PR yet |
+| `h8/seo` | merged | H8; PR #6 |
+| `h9/security` | merged | H9; PR #7, then PR #16 into `main` |
 
 - Working tree clean apart from ignored files: `.env` (local settings incl. a local SECRET_KEY — never commit), `psikopedi.db*` (the original SQLite data, kept for `import-sqlite`), `media/` (local uploads), `panel/dist/`, `panel/node_modules/`, caches, `.venv/`.
-- The user approved pushing and one PR on 2026-11-28. Merging PR #3 is theirs to do.
+- 2026-11-29: everything up to H9 is in `main` (PRs #3, #16; Dependabot updates in #17). The user gave full permission for pushes and merges that day.
 
 ## Test results (verified locally)
 
@@ -61,6 +61,7 @@ H1–H5: every checkbox in PLAN.md ticked, including "GitHub Actions'ta tüm iş
 | `alembic check` | no differences (migration 0006 included) | 2026-11-29 |
 | Lighthouse (mobile, local, antivirus script blocked) | performance 89–90, accessibility 100, best practices 82 (antivirus HTTP requests), SEO 100; LCP 1.5–1.9 s, CLS 0, TBT 0 | after H6; see KNOWN_ISSUES K15 |
 | GitHub Actions on PR #3 (H1–H5) | all jobs green | 2026-11-28 |
+| GitHub Actions on PRs #6 (H8) and #7 (H9) | all jobs green after fixes (robots.txt for Lighthouse, gitleaks allow list, a CodeQL regex in a test) | 2026-11-29 |
 | `pip-audit`, `npm audit`, Trivy, gitleaks | clean | after H5 (CI) |
 | Load test 100 concurrent × 2000 | 0 errors; ~44 rps here (K2) | after H4 (now also hits `/` and a post page; not rerun locally) |
 
