@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ author.display_name }}{% if pager.page > 1 %}, sayfa {{ pager.page }}{% endif %} | {{ identity.title }}{% endblock %}
+{% block description %}{{ author.bio or (author.display_name ~ " tarafından yazılan yazılar.") }}{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ base_url }}{{ pager.url(pager.page) }}">{% endblock %}
+
+{% block content %}
+<div class="container">
+  <header class="page-header author-header">
+    {% if avatar %}
+    <img class="avatar avatar-xl" src="{{ avatar }}" width="112" height="112" alt="">
+    {% else %}
+    <span class="avatar avatar-xl avatar-initial" aria-hidden="true">{{ author.display_name[:1] }}</span>
+    {% endif %}
+    <div>
+      {{ ui.breadcrumb([(author.display_name, None)]) }}
+      <p class="eyebrow">Yazar</p>
+      <h1>{{ author.display_name }}</h1>
+      {% if author.bio %}<p class="lead">{{ author.bio }}</p>{% endif %}
+      <p class="meta">{{ pager.total }} yazı{% if author.website %} · <a href="{{ author.website }}" rel="me noopener">{{ author.website.split("//", 1)[1].rstrip("/") }}</a>{% endif %}</p>
+    </div>
+  </header>
+  {{ ui.post_grid(posts, heading="h2") }}
+  {{ ui.pagination(pager) }}
+</div>
+{% endblock %}

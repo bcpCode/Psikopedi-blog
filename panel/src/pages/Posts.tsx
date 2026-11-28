@@ -4,7 +4,7 @@ import { api } from "../api";
 import { Link } from "../router";
 import { useUser } from "../session";
 import { formatDateTime, relative } from "../time";
-import { can, STATUS_LABELS, type Category, type PostListItem, type PostStatus } from "../types";
+import { can, STATUS_LABELS, type Category, type CommentStats, type PostListItem, type PostStatus } from "../types";
 import { Button, Empty, ErrorNote, StatusBadge, useAction, useLoad } from "../ui";
 
 export function Dashboard() {
@@ -38,8 +38,61 @@ export function Dashboard() {
         <PostBox title="Zamanlananlar" posts={scheduled} empty="Zamanlanmış yazı yok." when="scheduled_at" />
         <PostBox title={editor ? "Son taslaklar" : "Taslaklarım"} posts={drafts} empty="Taslak yok." />
       </div>
-      <p className="muted">Yorum moderasyonu ve okunma istatistikleri yorum (H7) ve ölçüm (H8) özellikleriyle buraya eklenecek.</p>
+      <ReadsBox />
+      {can.moderate(user.role) && <CommentBox />}
     </div>
+  );
+}
+
+function ReadsBox() {
+  const [data] = useLoad(() => api.get<{ days: number; posts: { id: number; title: string; slug: string; reads: number }[] }>("/api/v1/admin/stats/reads"));
+  if (!data) return null;
+  return (
+    <section className="card">
+      <h2>En çok okunanlar (son {data.days} gün)</h2>
+      {data.posts.length === 0 && <Empty>Henüz okunma kaydı yok.</Empty>}
+      <ol className="post-mini">
+        {data.posts.map((p) => (
+          <li key={p.id}>
+            <Link to={`/yazilar/${p.id}`}>{p.title}</Link>
+            <small>{p.reads} okunma</small>
+          </li>
+        ))}
+      </ol>
+      <p className="muted">Çerezsiz sayılır: sayfası birkaç saniye açık kalan her ziyaret, aynı adresten 30 dakikada bir.</p>
+    </section>
+  );
+}
+
+function CommentBox() {
+  const [stats] = useLoad(() => api.get<CommentStats>("/api/v1/admin/comments/stats"));
+  if (!stats) return null;
+  return (
+    <section className="card">
+      <h2>Yorumlar ve beğeniler</h2>
+      <p>
+        {stats.pending ? (
+          <Link to="/yorumlar">
+            <strong>{stats.pending}</strong> yorum onay bekliyor{stats.flagged ? `, ${stats.flagged} tanesi şüpheli` : ""} →
+          </Link>
+        ) : (
+          "Onay bekleyen yorum yok."
+        )}
+      </p>
+      {stats.like_spikes.length > 0 && (
+        <div className="warning" role="note">
+          <strong>Olağandışı beğeni:</strong> son bir saatte {stats.spike_threshold}&apos;den fazla beğeni alan yazılar. Bir bot olabilir; sayılar
+          yine de tarayıcı başına birdir.
+          <ul>
+            {stats.like_spikes.map((s) => (
+              <li key={s.post_id}>
+                <Link to={`/yazilar/${s.post_id}`}>{s.title}</Link>: {s.likes_last_hour}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
 

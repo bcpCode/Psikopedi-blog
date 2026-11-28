@@ -4,7 +4,7 @@ import { api } from "../api";
 import { useSession, useUser } from "../session";
 import { formatDateTime, relative } from "../time";
 import { ROLE_LABELS, type AuditEntry, type Role, type SessionInfo, type SessionState, type User } from "../types";
-import { Button, ErrorNote, TextInput, useAction, useLoad } from "../ui";
+import { Button, ErrorNote, PasswordInput, TextArea, TextInput, useAction, useLoad } from "../ui";
 import { RecoveryCodes } from "./auth";
 
 export function Team() {
@@ -210,7 +210,15 @@ export function Account() {
   const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
+  const [profile, setProfile] = useState({ display_name: user.display_name, bio: user.bio ?? "", website: user.website ?? "" });
   const { busy, run } = useAction();
+  const { reload } = useSession();
+
+  async function saveProfile(e: FormEvent) {
+    e.preventDefault();
+    const saved = await run(() => api.patch<User>("/api/v1/auth/profile", profile), "Profil kaydedildi.");
+    if (saved) void reload();
+  }
 
   async function changePassword(e: FormEvent) {
     e.preventDefault();
@@ -257,11 +265,33 @@ export function Account() {
         </div>
       </section>
       <section className="card">
+        <h2>Yazar sayfan</h2>
+        <p className="muted">
+          Yazılarının altında ve <a href={`/yazar/${user.username}`} target="_blank" rel="noopener">yazar sayfanda ↗</a> görünür (en az bir yazın
+          yayındaysa).
+        </p>
+        <form onSubmit={saveProfile}>
+          <TextInput label="Görünen ad" required maxLength={100} value={profile.display_name} onChange={(e) => setProfile({ ...profile, display_name: e.target.value })} />
+          <TextArea
+            label="Kısa biyografi"
+            rows={3}
+            maxLength={300}
+            counter={{ value: profile.bio.length, max: 300 }}
+            value={profile.bio}
+            onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+          />
+          <TextInput label="Web sitesi ya da profil bağlantısı (https://…)" type="url" maxLength={300} value={profile.website} onChange={(e) => setProfile({ ...profile, website: e.target.value })} />
+          <Button type="submit" busy={busy}>
+            Profili kaydet
+          </Button>
+        </form>
+      </section>
+      <section className="card">
         <h2>Parola</h2>
         <form onSubmit={changePassword}>
-          <TextInput label="Şu anki parola" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
-          <TextInput label="Yeni parola" type="password" autoComplete="new-password" required minLength={12} value={next} onChange={(e) => setNext(e.target.value)} />
-          <TextInput label="Yeni parola (tekrar)" type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
+          <PasswordInput label="Şu anki parola" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+          <PasswordInput label="Yeni parola" strength autoComplete="new-password" required minLength={12} maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} />
+          <PasswordInput label="Yeni parola (tekrar)" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
           <Button type="submit" busy={busy}>
             Parolayı değiştir
           </Button>

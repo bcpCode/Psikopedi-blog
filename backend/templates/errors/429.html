@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Biraz yavaş | {{ identity.title }}{% endblock %}
+{% set robots = "noindex" %}
+
+{% block content %}
+<div class="container narrow error-page">
+  <div class="error-art" aria-hidden="true">{{ illustration('uyku-ve-beden') }}</div>
+  <h1>Biraz soluklanalım</h1>
+  <p class="lead">Kısa sürede çok fazla istek geldi. Bir dakika sonra yeniden dene.</p>
+  <p><a class="btn" href="/">Ana sayfaya dön</a></p>
+</div>
+{% endblock %}

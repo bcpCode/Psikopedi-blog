@@ -13,6 +13,8 @@ export interface User {
   totp_enabled: boolean;
   created_at: string;
   last_login_at: string | null;
+  bio: string;
+  website: string;
 }
 
 export interface SessionState {
@@ -195,10 +197,34 @@ export const ROLE_LABELS: Record<Role, string> = { author: "Yazar", editor: "Edi
 // Mirrors backend/permissions.py, to show only what a role can use. The
 // server checks every request anyway.
 export const can = {
+  moderate: (role: Role) => role === "editor" || role === "admin",
   writeAny: (role: Role) => role === "editor" || role === "admin",
   manageTaxonomy: (role: Role) => role === "editor" || role === "admin",
   manageTeam: (role: Role) => role === "admin",
   manageSettings: (role: Role) => role === "admin",
   readAudit: (role: Role) => role === "admin",
   purge: (role: Role) => role === "admin",
+};
+
+export type AdminComment = {
+  id: number;
+  post_id: number;
+  post_title: string;
+  post_slug: string;
+  parent_id: number | null;
+  parent_excerpt: string | null;
+  author_name: string;
+  body: string;
+  status: "pending" | "approved";
+  flags: string[];
+  is_team: boolean;
+  created_at: string;
+  approved_at: string | null;
+};
+
+export type CommentStats = {
+  pending: number;
+  flagged: number;
+  like_spikes: { post_id: number; title: string; likes_last_hour: number }[];
+  spike_threshold: number;
 };

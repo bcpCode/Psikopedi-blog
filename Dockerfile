@@ -43,4 +43,4 @@ HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request,os;
 
 # Migrations are a separate step (`alembic upgrade head`); the web process refuses
 # to start against an out-of-date schema.
-CMD ["sh", "-c", "exec uvicorn backend.main:create_app --factory --host 0.0.0.0 --port ${PORT} --proxy-headers"]
+CMD ["sh", "-c", "exec uvicorn backend.main:create_app --factory --host 0.0.0.0 --port ${PORT} --proxy-headers --no-server-header --timeout-keep-alive 5"]

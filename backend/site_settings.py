@@ -55,11 +55,17 @@ class Menu(Input):
     links: list[MenuLink] = Field(default_factory=list, max_length=10)
 
 
+class Comments(Input):
+    # Posts older than this many days take no new comments (0: never close).
+    close_after_days: int = Field(default=0, ge=0, le=3650)
+
+
 SETTINGS: dict[str, type[BaseModel]] = {
     "identity": Identity,
     "announcement": Announcement,
     "social": SocialLinks,
     "menu": Menu,
+    "comments": Comments,
 }
 
 

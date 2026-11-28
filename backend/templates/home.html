@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}{{ identity.title }} | Psikoloji ve yaşam blogu{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ base_url }}/">{% endblock %}
+{% block body_class %}page-home{% endblock %}
+
+{% block content %}
+<section class="welcome" aria-labelledby="karsilama">
+  <div class="container welcome-row">
+    <div class="welcome-text">
+      <p class="eyebrow">Zihin için küçük molalar</p>
+      <h1 id="karsilama">Zihnini anlamanın <mark>en samimi</mark> hâli</h1>
+      {% if identity.description %}<p class="lead">{{ identity.description }}</p>{% endif %}
+      <div class="actions">
+        <a class="btn btn-primary" href="#son-yazilar">Yazıları keşfet {{ ui.icon('arrow') }}</a>
+        <a class="btn" href="/rastgele" rel="nofollow">Rastgele bir yazı</a>
+      </div>
+    </div>
+    <div class="welcome-art" aria-hidden="true">{{ illustration('hero') }}</div>
+  </div>
+</section>
+
+{% if categories %}
+<section class="category-strip" aria-labelledby="kategoriler">
+  <div class="container">
+    <h2 id="kategoriler" class="sr-only">Kategoriler</h2>
+    <ul class="category-grid" role="list">
+      {% for category, count in categories %}
+      <li>
+        <a class="category-card cat-{{ category.id }}" href="/kategori/{{ category.slug }}">
+          <span class="category-name">{{ category.name }}</span>
+          <span class="category-count">{{ count }} yazı</span>
+          <span class="category-art" aria-hidden="true">{{ illustration(category.illustration) }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
+{% if featured %}
+<section class="section featured" aria-labelledby="one-cikanlar">
+  <div class="container">
+    <h2 id="one-cikanlar" class="section-title">Öne çıkanlar</h2>
+    <div class="featured-grid">
+      {{ ui.post_card(featured[0], variant="card-lead", sizes="(max-width: 760px) 100vw, 640px", eager=True) }}
+      {% if featured|length > 1 %}
+      <ul class="featured-list" role="list">
+        {% for post in featured[1:5] %}
+        <li>{{ ui.post_card(post, variant="card-compact", sizes="160px") }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<div class="container home-columns">
+  <section class="section latest" id="son-yazilar" aria-labelledby="son-yazilar-baslik" tabindex="-1">
+    <div class="section-head">
+      <h2 id="son-yazilar-baslik" class="section-title">Son yazılar</h2>
+      <span class="count-badge">{{ pager.total }} yazı</span>
+    </div>
+    {% if latest %}
+    {{ ui.post_grid(latest, columns="cols-2") }}
+    {% if pager.next_url %}
+    <p class="more"><a class="btn" href="{{ pager.next_url }}">Daha eski yazılar {{ ui.icon('arrow') }}</a></p>
+    {% endif %}
+    {% else %}
+    <p class="empty">Henüz yayımlanmış bir yazı yok.</p>
+    {% endif %}
+  </section>
+
+  <aside class="sidebar" aria-label="Keşfet">
+    <section class="side-box">
+      <h2 class="side-title">Ara</h2>
+      {{ ui.search_form(id="kenar-arama") }}
+    </section>
+    {% if categories %}
+    <section class="side-box">
+      <h2 class="side-title">Kategoriler</h2>
+      <ul class="side-list" role="list">
+        {% for category, count in categories %}
+        <li><a href="/kategori/{{ category.slug }}"><span class="dot cat-{{ category.id }}"></span>{{ category.name }}<span class="side-count">{{ count }}</span></a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    {% if most_read %}
+    <section class="side-box">
+      <h2 class="side-title">En çok okunanlar</h2>
+      <ol class="side-list ranked" role="list">
+        {% for post, reads in most_read %}
+        <li><a href="/yazi/{{ post.slug }}">{{ post.title }}</a></li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+    {% if most_liked %}
+    <section class="side-box">
+      <h2 class="side-title">En çok beğenilenler</h2>
+      <ol class="side-list ranked" role="list">
+        {% for post in most_liked %}
+        <li><a href="/yazi/{{ post.slug }}">{{ post.title }}<span class="side-count"><span aria-hidden="true">♥</span><span class="sr-only">beğeni:</span> {{ post.like_count }}</span></a></li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+    {% if tags %}
+    <section class="side-box">
+      <h2 class="side-title">Etiketler</h2>
+      <ul class="tag-list" role="list">
+        {% for tag, count in tags %}
+        <li><a class="tag" href="/etiket/{{ tag.slug }}">#{{ tag.name }}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+
+<section class="section" aria-labelledby="hakkinda-baslik">
+  <div class="container">
+    <div class="about-band">
+      <div class="about-art" aria-hidden="true">{{ illustration('farkindalik') }}</div>
+      <div>
+        <h2 id="hakkinda-baslik">{{ identity.title }} nedir?</h2>
+        <p>Psikolojiyi günlük hayata taşıyan bağımsız bir blog. Yazılar bilgi amaçlıdır; profesyonel destek yerine geçmez. Zor bir dönemden geçiyorsan bir uzmana ulaşmaktan çekinme.</p>
+      </div>
+      {% if static_pages|selectattr(0, "equalto", "hakkinda")|list %}
+      <a class="btn" href="/hakkinda">Daha fazlası</a>
+      {% elif identity.contact_email %}
+      <a class="btn" href="mailto:{{ identity.contact_email }}">Bize yaz</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

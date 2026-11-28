@@ -16,6 +16,7 @@ from .config import BASE_DIR
 # never waits for a connection (see routers/articles.py).
 POOL_SIZE = 20
 MAX_OVERFLOW = 30
+STATEMENT_TIMEOUT_MS = 15_000
 
 # Stable constraint names, so Alembic migrations can refer to them.
 NAMING_CONVENTION = {
@@ -40,8 +41,12 @@ class SchemaOutOfDate(RuntimeError):
 def make_engine(database_url: str) -> Engine:
     return create_engine(
         database_url,
-        # Fail fast when the database is unreachable instead of hanging a request or startup.
-        connect_args={"connect_timeout": 10},
+        # Fail fast when the database is unreachable instead of hanging a request or startup,
+        # and stop any query (or forgotten transaction) that would hold a worker for long.
+        connect_args={
+            "connect_timeout": 10,
+            "options": f"-c statement_timeout={STATEMENT_TIMEOUT_MS} -c idle_in_transaction_session_timeout=60000",
+        },
         pool_size=POOL_SIZE,
         max_overflow=MAX_OVERFLOW,
         pool_timeout=10,

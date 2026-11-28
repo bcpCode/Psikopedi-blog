@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Tüm yazılar, sayfa {{ pager.page }} | {{ identity.title }}{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ base_url }}/?sayfa={{ pager.page }}">{% endblock %}
+
+{% block content %}
+<div class="container">
+  <header class="page-header">
+    {{ ui.breadcrumb([("Tüm yazılar", None)]) }}
+    <h1>Tüm yazılar</h1>
+    <p class="lead">Sayfa {{ pager.page }} / {{ pager.pages }} · toplam {{ pager.total }} yazı</p>
+  </header>
+  {{ ui.post_grid(latest, heading="h2") }}
+  {{ ui.pagination(pager) }}
+</div>
+{% endblock %}

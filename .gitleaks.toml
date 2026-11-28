@@ -9,4 +9,7 @@ regexes = [
     '''local-(app|migrator|superuser)-password''',
     '''local-development-secret-key-do-not-deploy''',
     '''ci-load-test-secret-key-that-is-long-enough''',
+    '''ci-lighthouse-secret-key-that-is-long-enough''',
+    # Made-up token in tests/test_hardening.py (log redaction test).
+    '''q8Zr4kP2wX9mN7vB3cL6tY1uI5oE0aS8dF2gH4jK6lZ''',
 ]

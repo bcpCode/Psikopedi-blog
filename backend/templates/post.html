@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}{{ post.meta_title or post.title }} | {{ identity.title }}{% endblock %}
+{% block description %}{{ post.meta_description or post.excerpt or identity.description }}{% endblock %}
+{% block canonical %}{% if not preview %}<link rel="canonical" href="{{ post.canonical_url or share.url }}">{% endif %}{% endblock %}
+{% block body_class %}page-post{% endblock %}
+
+{% macro toc_list() -%}
+<ol class="toc-list">
+  {% for item in post.toc %}
+  <li class="toc-level-{{ item.level }}"><a href="#{{ item.id }}">{{ item.text }}</a></li>
+  {% endfor %}
+</ol>
+{%- endmacro %}
+
+{% macro comment_item(c) -%}
+<article class="comment{% if c.is_team %} is-team{% endif %}" id="yorum-{{ c.id }}">
+  <p class="comment-meta">
+    <strong class="comment-author">{{ c.author_name }}</strong>
+    {% if c.is_team %}
+    {% if c.user and c.user.username %}<a class="team-badge" href="/yazar/{{ c.user.username }}">Yazar</a>{% else %}<span class="team-badge">Yazar</span>{% endif %}
+    {% endif %}
+    <time datetime="{{ c.created_at|iso_date }}">{{ c.created_at|date_tr }}</time>
+  </p>
+  <div class="comment-body">{{ c.body|comment_html }}</div>
+</article>
+{%- endmacro %}
+
+{% block content %}
+<div class="reading-progress" aria-hidden="true"><span data-progress></span></div>
+{% if preview %}
+<div class="container narrow"><p class="preview-note" role="status">Önizleme: bu yazı henüz okurlara açık olmayabilir.</p></div>
+{% endif %}
+
+<article class="post"{% if not preview %} data-view="{{ post.id }}"{% endif %}>
+  <header class="post-header container narrow">
+    {{ ui.breadcrumb([(post.category.name, "/kategori/" ~ post.category.slug), (post.title, None)]) }}
+    {{ ui.chip(post.category, link=True) }}
+    <h1 class="post-title">{{ post.title }}</h1>
+    {% if post.excerpt %}<p class="post-lead">{{ post.excerpt }}</p>{% endif %}
+    <div class="byline">
+      {% if author_avatar %}
+      <img class="avatar" src="{{ author_avatar }}" width="44" height="44" alt="">
+      {% else %}
+      <span class="avatar avatar-initial" aria-hidden="true">{{ author_name[:1] }}</span>
+      {% endif %}
+      <div>
+        <p class="byline-name">
+          {% if post.author and post.author.username %}
+          <a href="/yazar/{{ post.author.username }}" rel="author">{{ author_name }}</a>
+          {% else %}{{ author_name }}{% endif %}
+        </p>
+        <p class="meta">
+          {% if post.published_at %}
+          <time datetime="{{ post.published_at|iso_date }}">{{ post.published_at|date_tr }}</time>
+          {% else %}<span>Yayımlanmadı</span>{% endif %}
+          {% if updated %}<span aria-hidden="true">·</span><span>Güncellendi: <time datetime="{{ updated|iso_date }}">{{ updated|date_tr }}</time></span>{% endif %}
+          <span aria-hidden="true">·</span><span>{{ post.reading_minutes }} dk okuma</span>
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <div class="container narrow-wide">
+    {% set img = image(post.cover) %}
+    <figure class="post-cover-figure">
+      {{ ui.cover(post, "(max-width: 960px) 100vw, 960px", cls="cover post-cover", eager=True, decorative=False) }}
+      {% if img and (img.caption or img.credit) %}
+      <figcaption>{{ img.caption }}{% if img.credit %} <span class="figure-credit">{{ img.credit }}</span>{% endif %}</figcaption>
+      {% endif %}
+    </figure>
+  </div>
+
+  <div class="container post-layout{% if show_toc %} has-toc{% endif %}">
+    {% if show_toc %}
+    <nav class="toc toc-side" aria-label="İçindekiler">
+      <p class="toc-title">İçindekiler</p>
+      {{ toc_list() }}
+    </nav>
+    {% endif %}
+    <div class="post-main">
+      {% if show_toc %}
+      <details class="toc toc-inline">
+        <summary>İçindekiler</summary>
+        {{ toc_list() }}
+      </details>
+      {% endif %}
+
+      <div class="prose">{{ post.content_html|safe }}</div>
+
+      {% if post.sources %}
+      <section class="sources" aria-labelledby="kaynaklar">
+        <h2 id="kaynaklar">Kaynaklar ve okuma önerileri</h2>
+        <ol>
+          {% for source in post.sources %}
+          <li>{% if source.url %}<a href="{{ source.url }}" rel="noopener nofollow">{{ source.citation }}</a>{% else %}{{ source.citation }}{% endif %}</li>
+          {% endfor %}
+        </ol>
+      </section>
+      {% endif %}
+
+      {% if post.tags %}
+      <ul class="tag-list post-tags" role="list" aria-label="Etiketler">
+        {% for tag in post.tags %}
+        <li><a class="tag" href="/etiket/{{ tag.slug }}" rel="tag">#{{ tag.name }}</a></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      <p class="disclaimer" role="note">Bu yazı kişisel okumalara dayanır, bilgi amaçlıdır; profesyonel destek yerine geçmez. Zor bir dönemden geçiyorsan bir uzmana başvurmaktan çekinme.</p>
+
+      {% if not preview %}
+      <div class="reactions">
+        <p class="like-static" data-like-static><span aria-hidden="true">♥</span> {{ post.like_count }} beğeni</p>
+        <button class="like-button" type="button" data-like="{{ post.id }}" aria-pressed="false" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20c-5-3.4-8-6.3-8-9.6C4 7.9 5.9 6 8.3 6c1.6 0 2.9.8 3.7 2.1C12.8 6.8 14.1 6 15.7 6 18.1 6 20 7.9 20 10.4c0 3.3-3 6.2-8 9.6z"/></svg>
+          <span data-like-label>Beğen</span>
+          <span class="like-count" data-like-count>{{ post.like_count }}</span>
+        </button>
+        <a class="comment-jump" href="#yorumlar">{{ post.comment_count }} yorum</a>
+        <p class="sr-only" aria-live="polite" data-like-status></p>
+      </div>
+
+      <section class="share" aria-labelledby="paylas">
+        <h2 id="paylas" class="share-title">Paylaş</h2>
+        <ul class="share-list" role="list">
+          <li><a class="btn btn-small" href="{{ share.whatsapp }}" rel="noopener nofollow" target="_blank">WhatsApp</a></li>
+          <li><a class="btn btn-small" href="{{ share.x }}" rel="noopener nofollow" target="_blank">X</a></li>
+          <li><a class="btn btn-small" href="{{ share.linkedin }}" rel="noopener nofollow" target="_blank">LinkedIn</a></li>
+          <li hidden data-copy-item><button class="btn btn-small" type="button" data-copy="{{ share.url }}">Bağlantıyı kopyala</button></li>
+        </ul>
+        <p class="sr-only" aria-live="polite" data-copy-status></p>
+      </section>
+      {% endif %}
+
+      <aside class="author-box" aria-label="Yazar">
+        {% if author_avatar %}
+        <img class="avatar avatar-large" src="{{ author_avatar }}" width="72" height="72" alt="" loading="lazy">
+        {% else %}
+        <span class="avatar avatar-large avatar-initial" aria-hidden="true">{{ author_name[:1] }}</span>
+        {% endif %}
+        <div>
+          <p class="author-label">Yazan</p>
+          <p class="author-name">{{ author_name }}</p>
+          {% if post.author and post.author.bio %}<p class="author-bio">{{ post.author.bio }}</p>{% endif %}
+          {% if post.author and post.author.username %}
+          <a href="/yazar/{{ post.author.username }}">Tüm yazıları {{ ui.icon('arrow') }}</a>
+          {% endif %}
+        </div>
+      </aside>
+
+      {% if not preview %}
+      {% set page_slugs = static_pages|map(attribute=0)|list %}
+      <section class="comments" id="yorumlar" aria-labelledby="yorumlar-baslik" tabindex="-1">
+        <h2 id="yorumlar-baslik" class="comments-title">Yorumlar <span class="side-count">{{ post.comment_count }}</span></h2>
+        {% if threads %}
+        <ol class="comment-list" role="list">
+          {% for thread in threads %}
+          <li>
+            {{ comment_item(thread.comment) }}
+            {% if thread.replies %}
+            <ol class="comment-replies" role="list">
+              {% for answer in thread.replies %}
+              <li>{{ comment_item(answer) }}</li>
+              {% endfor %}
+            </ol>
+            {% endif %}
+            {% if comments_open %}
+            <button class="link-button" type="button" data-reply-to="{{ thread.comment.id }}" data-reply-name="{{ thread.comment.author_name }}" hidden>Yanıtla</button>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <p class="comments-empty">Henüz yorum yok.{% if comments_open %} İlk yorumu sen yaz.{% endif %}</p>
+        {% endif %}
+
+        {% if comments_open %}
+        <form class="comment-form" data-comment-form data-post="{{ post.id }}" data-bot-key="{{ bot_site_key }}" aria-labelledby="yorum-yaz">
+          <h3 id="yorum-yaz">Yorum yaz</h3>
+          <noscript><p class="form-note">Yorum göndermek için JavaScript gerekiyor (robot koruması). Yorumları okumak için gerekmiyor.</p></noscript>
+          <fieldset data-comment-fields disabled>
+            <legend class="sr-only">Yorum formu</legend>
+            <p class="replying" data-replying hidden><span data-replying-text></span> <button class="link-button" type="button" data-reply-cancel>Vazgeç</button></p>
+            <label for="yorum-ad">Takma ad</label>
+            <input id="yorum-ad" name="name" maxlength="40" required autocomplete="nickname">
+            <label for="yorum-metin">Yorumun</label>
+            <textarea id="yorum-metin" name="body" maxlength="2000" rows="5" required></textarea>
+            <div class="hp">
+              <label for="yorum-web">Bu alanı boş bırak</label>
+              <input id="yorum-web" name="website" tabindex="-1" autocomplete="off">
+            </div>
+            <input type="hidden" name="form_token" value="{{ comment_form_token }}">
+            <input type="hidden" name="parent_id" value="">
+            <div class="bot-widget" data-bot-widget></div>
+            <p class="form-note">Yorumlar ekip onayladıktan sonra yayınlanır ve herkese açıktır; kendinle ilgili özel bilgileri paylaşmamanı öneririz. E-posta istemiyoruz.
+              {% if "yorum-kurallari" in page_slugs %}<a href="/yorum-kurallari">Yorum kuralları</a>.{% endif %}
+              Yorumunun silinmesini istersen {% if "iletisim" in page_slugs %}<a href="/iletisim">iletişim sayfasından</a>{% else %}bize{% endif %} yazman yeterli.</p>
+            <button class="btn btn-primary" type="submit">Gönder</button>
+          </fieldset>
+          <p class="form-status" role="status" aria-live="polite" data-comment-status></p>
+        </form>
+        {% else %}
+        <p class="comments-empty">Bu yazı yeni yorumlara kapalı.</p>
+        {% endif %}
+      </section>
+      {% endif %}
+
+      {% if older or newer %}
+      <nav class="post-nav" aria-label="Diğer yazılar">
+        {% if older %}
+        <a class="post-nav-link prev" href="/yazi/{{ older.slug }}" rel="prev"><span>{{ ui.icon('arrow-left') }} Önceki yazı</span><strong>{{ older.title }}</strong></a>
+        {% endif %}
+        {% if newer %}
+        <a class="post-nav-link next" href="/yazi/{{ newer.slug }}" rel="next"><span>Sonraki yazı {{ ui.icon('arrow') }}</span><strong>{{ newer.title }}</strong></a>
+        {% endif %}
+      </nav>
+      {% endif %}
+    </div>
+  </div>
+</article>
+
+{% if related %}
+<section class="section related" aria-labelledby="benzer">
+  <div class="container">
+    <h2 id="benzer" class="section-title">Benzer yazılar</h2>
+    {{ ui.post_grid(related) }}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

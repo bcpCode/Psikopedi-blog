@@ -50,3 +50,8 @@ media/
 # Admin panel build (panel/)
 panel/node_modules/
 panel/dist/
+.lighthouseci/
+
+# Security scan output (docs/security/zap.md, CI sbom step)
+zap/
+sbom.cdx.json

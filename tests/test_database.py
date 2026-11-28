@@ -94,7 +94,14 @@ def test_database_url_spellings_are_normalized(url, expected):
     assert make_settings(database_url=url).database_url == expected
 
 
-DEPLOYED = {"public_base_url": "https://example.com", "mail_backend": "smtp", "smtp_host": "smtp.example.com"}
+DEPLOYED = {
+    "public_base_url": "https://example.com",
+    "mail_backend": "smtp",
+    "smtp_host": "smtp.example.com",
+    "bot_check": "turnstile",
+    "turnstile_site_key": "site-key",
+    "turnstile_secret_key": "secret-key",
+}
 
 
 def test_deployed_settings_accept_a_complete_configuration():
@@ -116,6 +123,8 @@ def test_deployed_settings_accept_a_complete_configuration():
             {"environment": "staging", **DEPLOYED, "secret_key": "local-development-secret-key-do-not-deploy"},
             "SECRET_KEY",
         ),
+        ({"environment": "staging", **DEPLOYED, "bot_check": "off"}, "BOT_CHECK"),
+        ({"environment": "staging", **DEPLOYED, "turnstile_secret_key": ""}, "TURNSTILE"),
         ({"environment": "nowhere"}, "environment"),
     ],
 )

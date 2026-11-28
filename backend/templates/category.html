@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ category.meta_title or category.name }}{% if pager.page > 1 %}, sayfa {{ pager.page }}{% endif %} | {{ identity.title }}{% endblock %}
+{% block description %}{{ category.meta_description or category.description or identity.description }}{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ base_url }}{{ pager.url(pager.page) }}">{% endblock %}
+
+{% block content %}
+<div class="container">
+  <header class="page-header listing-header cat-{{ category.id }}">
+    <div>
+      {{ ui.breadcrumb([(category.name, None)]) }}
+      <p class="eyebrow">Kategori</p>
+      <h1>{{ category.name }}</h1>
+      {% if category.description %}<p class="lead">{{ category.description }}</p>{% endif %}
+      <p class="meta">{{ pager.total }} yazı</p>
+    </div>
+    <div class="listing-art" aria-hidden="true">{{ illustration(category.illustration) }}</div>
+  </header>
+  {% if posts %}
+  {{ ui.post_grid(posts, heading="h2") }}
+  {{ ui.pagination(pager) }}
+  {% else %}
+  <p class="empty">Bu kategoride henüz yazı yok.</p>
+  {% endif %}
+</div>
+{% endblock %}

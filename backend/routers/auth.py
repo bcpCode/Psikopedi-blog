@@ -15,7 +15,7 @@ from .. import audit
 from ..config import Settings, get_settings
 from ..crypto import SecretBox, csrf_token, hash_token, new_token
 from ..database import get_db
-from ..mail import reset_mail
+from ..mail import reset_mail, security_notice_mail
 from ..models import EmailToken, RecoveryCode, User, UserSession
 from ..passwords import PasswordPolicyError, check_policy, hash_password, needs_rehash, verify_password
 from ..permissions import UserStatus
@@ -26,6 +26,7 @@ from ..schemas import (
     CodeRequest,
     LoginRequest,
     MfaChallenge,
+    ProfileUpdate,
     RecoveryCodes,
     ResetConfirmRequest,
     ResetRequest,
@@ -54,6 +55,12 @@ BAD_CREDENTIALS = "E-posta ya da parola hatalı."
 BAD_CODE = "Kod hatalı ya da süresi geçmiş."
 BAD_LINK = "Bağlantı geçersiz ya da süresi dolmuş."
 RESET_ACCEPTED = "Bu adrese kayıtlı bir hesap varsa parola sıfırlama bağlantısı gönderdik."
+
+
+def notify(background: BackgroundTasks, request: Request, settings: Settings, user: User, event: str) -> None:
+    """E-mail the account owner after a change to how they sign in (sent after the response)."""
+    mail = security_notice_mail(settings, user.email, user.display_name, event)
+    background.add_task(request.app.state.mailer.send, mail)
 
 
 def limiter(request: Request) -> RateLimiter:
@@ -291,11 +298,24 @@ def revoke_other_sessions(auth: Auth = Depends(require_auth), db: Session = Depe
 # --- Passwords -------------------------------------------------------------
 
 
+@router.patch("/profile", response_model=UserOut)
+def update_profile(payload: ProfileUpdate, auth: Auth = Depends(require_auth), db: Session = Depends(get_db)):
+    """Name, short bio and website, as shown on the public author page."""
+    user = auth.user
+    changed = payload.model_dump(exclude_unset=True)
+    for field, value in changed.items():
+        setattr(user, field, " ".join(value.split()) if field == "display_name" else value.strip())
+    audit.record(db, "user.profile_updated", actor=user, target=user, fields=sorted(changed))
+    db.commit()
+    return UserOut.model_validate(user)
+
+
 @router.post("/password", response_model=SessionState)
 def change_password(
     payload: ChangePasswordRequest,
     request: Request,
     response: Response,
+    background: BackgroundTasks,
     auth: Auth = Depends(require_auth),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -311,6 +331,7 @@ def change_password(
     token = start_session(db, user, request, response, settings, remember=auth.session.remember, mfa_verified=True)
     audit.record(db, "password.changed", actor=user)
     db.commit()
+    notify(background, request, settings, user, "password.changed")
     return _state(user, token, True, settings)
 
 
@@ -385,7 +406,9 @@ def _redeem(db: Session, request: Request, token: str, purpose: str, user_status
 def confirm_password_reset(
     payload: ResetConfirmRequest,
     request: Request,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ):
     """Set a new password from a reset link. All sessions end; 2FA is still required to sign in."""
     row = _redeem(db, request, payload.token, "reset", UserStatus.ACTIVE)
@@ -397,6 +420,7 @@ def confirm_password_reset(
     revoke_all(db, user.id)
     audit.record(db, "password.reset", actor=user)
     db.commit()
+    notify(background, request, settings, user, "password.reset")
 
 
 # --- Invitations -----------------------------------------------------------
@@ -454,6 +478,7 @@ def confirm_totp(
     payload: CodeRequest,
     request: Request,
     response: Response,
+    background: BackgroundTasks,
     auth: Auth = Depends(require_session),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -475,12 +500,15 @@ def confirm_totp(
     token = start_session(db, user, request, response, settings, remember=auth.session.remember, mfa_verified=True)
     audit.record(db, "2fa.enabled", actor=user)
     db.commit()
+    notify(background, request, settings, user, "2fa.enabled")
     return RecoveryCodes(recovery_codes=codes, session=_state(user, token, True, settings))
 
 
 @router.post("/2fa/recovery-codes", response_model=list[str])
 def regenerate_recovery_codes(
     payload: CodeRequest,
+    request: Request,
+    background: BackgroundTasks,
     auth: Auth = Depends(require_auth),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -496,6 +524,7 @@ def regenerate_recovery_codes(
     codes = _replace_recovery_codes(db, user)
     audit.record(db, "2fa.recovery_codes_regenerated", actor=user)
     db.commit()
+    notify(background, request, settings, user, "2fa.recovery_codes_regenerated")
     return codes
 
 

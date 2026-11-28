@@ -77,6 +77,9 @@ def make_settings(**overrides) -> Settings:
         "redis_url": REDIS_URL,
         "secret_key": SECRET_KEY,
         "mail_backend": "memory",
+        # Tests send many comments from one address; the limit tests set their own values.
+        "comments_per_minute": 1000,
+        "comments_per_day": 1000,
         "_env_file": None,
     }
     values.update(overrides)

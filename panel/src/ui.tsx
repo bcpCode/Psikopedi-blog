@@ -80,6 +80,57 @@ export function TextInput({ label, hint, counter, error, ...props }: InputHTMLAt
   );
 }
 
+/** A rough guide while choosing a password; the server's policy (length, not the e-mail, not a
+ * common password) is what decides. Long phrases score best, as they are hard to guess. */
+export function passwordStrength(value: string): { level: number; label: string } {
+  if (value.length < 12) return { level: 0, label: "Çok kısa (en az 12 karakter)" };
+  const kinds = [/[a-zçğıöşü]/, /[A-ZÇĞİÖŞÜ]/, /\d/, /[^\p{L}\d]/u].filter((re) => re.test(value)).length;
+  const words = value.trim().split(/\s+/).length;
+  let level = 1;
+  if (value.length >= 16) level++;
+  if (value.length >= 20 || words >= 4 || kinds >= 3) level++;
+  if (new Set(value).size < 6) level = 1; // "aaaaaaaaaaaa", "121212121212"
+  return { level, label: ["Çok kısa", "Zayıf", "İyi", "Güçlü"][level] };
+}
+
+/** A password field with a show/hide button (ASVS 2.1.12) and, for new passwords, a strength meter (2.1.8). */
+export function PasswordInput({
+  label,
+  hint,
+  strength = false,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: string; hint?: ReactNode; strength?: boolean }) {
+  const [shown, setShown] = useState(false);
+  const value = String(props.value ?? "");
+  const rating = passwordStrength(value);
+  return (
+    <Field label={label} hint={hint} id={props.id}>
+      {(id) => (
+        <>
+          <div className="password-input">
+            <input {...props} id={id} type={shown ? "text" : "password"} />
+            <button
+              type="button"
+              className="password-toggle"
+              aria-controls={id}
+              aria-pressed={shown}
+              onClick={() => setShown(!shown)}
+            >
+              {shown ? "Gizle" : "Göster"}
+            </button>
+          </div>
+          {strength && value && (
+            <div className="password-strength" aria-live="polite">
+              <meter min={0} max={3} low={1.5} high={2.5} optimum={3} value={rating.level} aria-label="Parola gücü" />
+              <span>{rating.label}</span>
+            </div>
+          )}
+        </>
+      )}
+    </Field>
+  );
+}
+
 export function TextArea({ label, hint, counter, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   label: string;
   hint?: ReactNode;

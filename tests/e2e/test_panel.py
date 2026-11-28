@@ -6,64 +6,19 @@ alone with `pytest -m e2e`.
 """
 
 import datetime as dt
-import socket
-import threading
-import time
 
 import pytest
-import uvicorn
 from PIL import Image
 
-from backend.main import create_app
 from backend.routers.panel import PANEL_DIST
 
-from ..conftest import make_settings, totp_code
+from ..conftest import totp_code
 
 playwright = pytest.importorskip("playwright.sync_api")
 pytestmark = [
     pytest.mark.e2e,
     pytest.mark.skipif(not (PANEL_DIST / "index.html").is_file(), reason="panel is not built"),
 ]
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-@pytest.fixture
-def server(make_client, tmp_path):
-    """The app on a real port (browsers need one), with seeded data."""
-    make_client()  # cleans and seeds the database
-    port = _free_port()
-    base = f"http://127.0.0.1:{port}"
-    app = create_app(make_settings(public_base_url=base, session_cookie_secure=False, media_root=tmp_path / "media"))
-    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=srv.run, daemon=True)
-    thread.start()
-    for _ in range(100):
-        if srv.started:
-            break
-        time.sleep(0.05)
-    yield base
-    srv.should_exit = True
-    thread.join(timeout=5)
-
-
-@pytest.fixture
-def page(server):
-    with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
-        context = browser.new_context(
-            base_url=server, locale="tr-TR", timezone_id="Europe/Istanbul", viewport={"width": 1280, "height": 900}
-        )
-        tab = context.new_page()
-        errors: list[str] = []
-        tab.on("pageerror", lambda e: errors.append(str(e)))
-        yield tab
-        browser.close()
-        assert not errors, errors  # no uncaught JavaScript errors anywhere in the flow
 
 
 def _photo(path, color) -> str:
@@ -134,6 +89,11 @@ def test_write_preview_and_schedule_a_post_with_two_images(page, server, make_me
     _insert_image(
         page, _photo(tmp_path / "b.jpg", (60, 90, 200)), "Ortaya", "Tam", "Mavi bir yüzey", "Tam genişlikte görsel"
     )
+    # A table: Tiptap sizes its columns from script; the fixture fails on anything the CSP refuses.
+    body.press("End")
+    page.get_by_role("button", name="Tablo ekle").click()
+    page.keyboard.type("Başlık")
+    assert page.locator(".ProseMirror table").count() == 1
 
     page.get_by_role("button", name="Kaydet", exact=True).click()
     page.get_by_text("Kaydedildi").wait_for()
@@ -181,9 +141,9 @@ def test_publish_and_see_it_on_the_site(page, server, make_member):
     page.wait_for_timeout(500)
     assert page.locator(".save-state").count() == 0 or "Kaydedilmemiş" not in page.locator(".save-state").inner_text()
 
-    page.goto("/article.html?id=hemen-yayinlanan-yazi")
+    page.goto("/article.html?id=hemen-yayinlanan-yazi")  # the old address redirects to /yazi/…
     page.get_by_role("heading", name="Hemen Yayınlanan Yazı").wait_for()
-    assert "Okurlar bu cümleyi sitede görmeli." in page.locator("[data-body]").inner_text()
+    assert "Okurlar bu cümleyi sitede görmeli." in page.locator(".prose").inner_text()
 
 
 def test_author_cannot_publish_but_can_submit(page, server, make_member):
@@ -208,3 +168,15 @@ def test_signed_out_panel_shows_sign_in_without_request_loops(page, server):
     page.on("request", lambda r: requests.append(r.url))
     page.wait_for_timeout(1500)
     assert requests == []
+
+
+def test_password_can_be_shown_while_typing(page, server):
+    page.goto("/panel/")
+    field = page.get_by_label("Parola", exact=True)
+    field.fill("uzun bir parola cümlesi")
+    page.get_by_role("button", name="Göster").click()
+    toggle = page.locator(".password-toggle")
+    assert field.get_attribute("type") == "text" and toggle.get_attribute("aria-pressed") == "true"
+    assert toggle.inner_text() == "Gizle"
+    toggle.click()
+    assert field.get_attribute("type") == "password"

@@ -16,6 +16,7 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 
 Environment = Literal["local", "test", "staging", "production"]
 MailBackend = Literal["console", "memory", "smtp"]
+BotCheck = Literal["off", "turnstile"]
 
 MIN_SECRET_LENGTH = 32
 
@@ -71,6 +72,29 @@ class Settings(BaseSettings):
 
     # Send Strict-Transport-Security; enable only when served over HTTPS.
     enable_hsts: bool = False
+    # Add `preload` to it. Only once every subdomain serves HTTPS: browsers then refuse
+    # plain http for the whole domain, and leaving the preload list takes months.
+    hsts_preload: bool = False
+    # Host names that reach this site and are sent to PUBLIC_BASE_URL with a 301, besides
+    # its www./bare twin, comma-separated (e.g. "psikopedi.net"). Any other Host gets 400
+    # when deployed.
+    redirect_hosts: str = ""
+
+    # Readers' likes and comments (H7). Limits are per IP, counted in Redis only.
+    likes_per_minute: int = 30
+    likes_per_hour: int = 300
+    comments_per_minute: int = 2
+    comments_per_day: int = 20
+    # A comment sent sooner than this after the page loaded is a bot filling the form.
+    comment_min_seconds: int = 3
+    # Bot check for comments: Cloudflare Turnstile in deployed environments.
+    bot_check: BotCheck = "off"
+    turnstile_site_key: str = ""
+    turnstile_secret_key: str = ""
+
+    # Where security problems are reported, for /.well-known/security.txt (RFC 9116):
+    # an e-mail address or an https:// URL. Without it the file is not served.
+    security_contact: str = ""
 
     # Processed uploads (a Docker volume in compose; see storage.py).
     media_root: Path = BASE_DIR / "media"
@@ -117,6 +141,8 @@ class Settings(BaseSettings):
                 problems.append("MAIL_BACKEND=smtp and SMTP_HOST are required")
             if "local" in self.secret_key:
                 problems.append("SECRET_KEY must not be a local development value")
+            if self.bot_check != "turnstile" or not (self.turnstile_site_key and self.turnstile_secret_key):
+                problems.append("BOT_CHECK=turnstile with TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY is required")
             if self.environment == "production" and not self.enable_hsts:
                 problems.append("ENABLE_HSTS must be true in production")
             if problems:
@@ -126,6 +152,10 @@ class Settings(BaseSettings):
     @property
     def is_deployed(self) -> bool:
         return self.environment in ("staging", "production")
+
+    @property
+    def redirect_host_list(self) -> tuple[str, ...]:
+        return tuple(h.strip().lower() for h in self.redirect_hosts.split(",") if h.strip())
 
     @property
     def public_origin(self) -> str:

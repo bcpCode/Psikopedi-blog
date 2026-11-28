@@ -75,6 +75,8 @@ def test_every_api_route_is_covered_by_an_access_test(client):
         "/api/v1/admin/posts/{post_id}/revisions/{revision_id}/restore",
         "/api/v1/admin/featured",
         "/api/v1/admin/stats",
+        "/api/v1/admin/stats/reads",
+        "/api/v1/admin/posts/{post_id}/link-suggestions",
         "/api/v1/admin/posts/{post_id}/checklist",
         "/api/v1/admin/posts/{post_id}/preview-link",
         "/api/v1/admin/media",
@@ -92,6 +94,13 @@ def test_every_api_route_is_covered_by_an_access_test(client):
         "/api/v1/team/users/{user_id}",
         "/api/v1/team/users/{user_id}/invite",
         "/api/v1/team/users/{user_id}/reset-2fa",
+        # Comment moderation: tests/test_interaction.py::test_authors_cannot_moderate
+        "/api/v1/admin/comments",
+        "/api/v1/admin/comments/stats",
+        "/api/v1/admin/comments/bulk",
+        "/api/v1/admin/comments/{comment_id}",
+        "/api/v1/admin/comments/{comment_id}/approve",
+        "/api/v1/admin/comments/{comment_id}/reply",
     }
     public_auth = {
         "/api/v1/auth/login",
@@ -112,6 +121,7 @@ def test_every_api_route_is_covered_by_an_access_test(client):
         "/api/v1/auth/2fa/confirm",
         "/api/v1/auth/2fa/recovery-codes",
         "/api/v1/auth/avatar",
+        "/api/v1/auth/profile",
     }
     # The OpenAPI schema lists every route, including those of included routers
     # (app.routes does not flatten them in this FastAPI version).

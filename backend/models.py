@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     Computed,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -70,6 +71,10 @@ class User(Base):
     avatar_media_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("media.id", ondelete="SET NULL", use_alter=True, name="fk_users_avatar_media_id_media")
     )
+
+    # Shown on the public author page (H8); edited by the member in the panel.
+    bio: Mapped[str] = mapped_column(String(300), server_default="")
+    website: Mapped[str] = mapped_column(String(300), server_default="")  # https only
 
     # selectin, not joined: users are often locked (FOR UPDATE), which an outer join would forbid.
     avatar: Mapped["Media | None"] = relationship(foreign_keys=[avatar_media_id], lazy="selectin")
@@ -240,6 +245,9 @@ class Post(Base):
     is_featured: Mapped[bool] = mapped_column(Boolean, server_default=false())
     featured_rank: Mapped[int | None] = mapped_column(Integer)
     allow_comments: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    # Kept in step with post_likes and approved comments in the same transaction (likes.py, comments.py).
+    like_count: Mapped[int] = mapped_column(Integer, server_default="0")
+    comment_count: Mapped[int] = mapped_column(Integer, server_default="0")
     meta_title: Mapped[str] = mapped_column(String(70), server_default="")
     meta_description: Mapped[str] = mapped_column(String(160), server_default="")
     canonical_url: Mapped[str] = mapped_column(String(500), server_default="")
@@ -379,3 +387,71 @@ class Media(Base):
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
     uploader: Mapped[User | None] = relationship(foreign_keys=[uploader_id], lazy="joined")
+
+
+class PostLike(Base):
+    """One like per browser and post. Readers have no accounts (DECISIONS D1).
+
+    `visitor` is an HMAC of the hash the browser sends (crypto.visitor_key); no
+    IP address or other reader data is stored.
+    """
+
+    __tablename__ = "post_likes"
+
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    visitor: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class CommentStatus(StrEnum):
+    PENDING = "pending"  # waiting for the team; never shown to readers
+    APPROVED = "approved"
+
+
+class Comment(Base):
+    """A reader's comment (always pre-moderated) or a team member's reply.
+
+    Readers give a nickname only: no e-mail, no IP address. Replies are one
+    level deep: `parent_id` always points at a top-level comment.
+    """
+
+    __tablename__ = "comments"
+    __table_args__ = (
+        CheckConstraint(_in("status", CommentStatus), name="status"),
+        CheckConstraint("approved_at IS NOT NULL OR status <> 'approved'", name="approved_has_time"),
+        CheckConstraint("user_id IS NOT NULL OR NOT is_team", name="team_has_user"),
+        Index("ix_comments_post_status", "post_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("comments.id", ondelete="CASCADE"), index=True)
+    author_name: Mapped[str] = mapped_column(String(40))
+    body: Mapped[str] = mapped_column(Text)
+    # SHA-256 of the normalized body, to notice the same text sent again.
+    body_hash: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(16), server_default="pending", index=True)
+    # Why the checks want a closer look: "words", "duplicate", "links".
+    flags: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    is_team: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    post: Mapped[Post] = relationship(lazy="joined", innerjoin=True)
+    user: Mapped[User | None] = relationship(foreign_keys=[user_id], lazy="joined")
+
+
+class PostView(Base):
+    """Reads per post and day, for "En çok okunanlar" and the panel. Nothing about the reader.
+
+    Counted by a beacon from the page (so most bots, which run no scripts, are
+    not counted); one view per IP and post per 30 minutes, decided in Redis.
+    """
+
+    __tablename__ = "post_views"
+
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[dt.date] = mapped_column(Date, primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, server_default="0")

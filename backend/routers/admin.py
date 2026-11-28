@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .. import audit, checklist, posts, publishing, repository
+from .. import audit, checklist, posts, publishing, repository, views
 from ..config import Settings, get_settings
 from ..crypto import preview_token
 from ..database import get_db
@@ -32,6 +32,10 @@ from ..security import Auth, require_permission
 PostId = Annotated[int, Path(ge=1, le=repository.MAX_ID)]
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin: posts"])
+
+# A post is the one JSON body allowed past the app-wide 1 MB: the editor document of a
+# long article with tables can approach content.MAX_NODES.
+POST_BODY_LIMIT = 4 * 1024 * 1024
 can_write = require_permission(Perm.WRITE_OWN_ARTICLES)
 editor_only = require_permission(Perm.WRITE_ANY_ARTICLE)
 
@@ -92,7 +96,7 @@ def get_post(post_id: PostId, auth: Auth = Depends(can_write), db: Session = Dep
 # --- Writing ---------------------------------------------------------------
 
 
-@router.post("/posts", response_model=AdminPostOut, status_code=status.HTTP_201_CREATED)
+@router.post("/posts", response_model=AdminPostOut, status_code=status.HTTP_201_CREATED, max_body_size=POST_BODY_LIMIT)
 def create_post(payload: PostCreate, auth: Auth = Depends(can_write), db: Session = Depends(get_db)):
     """New posts always start as drafts."""
     try:
@@ -105,7 +109,12 @@ def create_post(payload: PostCreate, auth: Auth = Depends(can_write), db: Sessio
     return AdminPostOut.of(post)
 
 
-@router.patch("/posts/{post_id}", response_model=AdminPostOut, responses={409: {"description": "Edited elsewhere"}})
+@router.patch(
+    "/posts/{post_id}",
+    response_model=AdminPostOut,
+    responses={409: {"description": "Edited elsewhere"}},
+    max_body_size=POST_BODY_LIMIT,
+)
 def update_post(post_id: PostId, payload: PostUpdate, auth: Auth = Depends(can_write), db: Session = Depends(get_db)):
     post = _post_or_404(db, post_id, auth)
     if post.version != payload.version:
@@ -180,7 +189,7 @@ def preview_link(
         audit.record(db, "post.preview_link", actor=auth.user, target_type="post", target_id=post.id)
     expires = int(time.time()) + PREVIEW_DAYS * 86400
     token = preview_token(settings.secret_key, post.id, expires)
-    return {"url": f"{settings.public_base_url}/article.html?onizleme={token}", "token": token, "expires_at": expires}
+    return {"url": f"{settings.public_base_url}/onizleme/{token}", "token": token, "expires_at": expires}
 
 
 # --- Trash -----------------------------------------------------------------
@@ -324,6 +333,25 @@ def set_featured(payload: FeaturedRequest, auth: Auth = Depends(editor_only), db
     db.commit()
     rows = db.scalars(select(Post).where(Post.is_featured).order_by(Post.featured_rank)).unique()
     return [AdminPostListItem.of(p) for p in rows]
+
+
+@router.get("/posts/{post_id}/link-suggestions")
+def link_suggestions(post_id: PostId, auth: Auth = Depends(can_write), db: Session = Depends(get_db)):
+    """Published posts to link to from this one (internal links help readers and search engines)."""
+    with db.begin():
+        post = _post_or_404(db, post_id, auth)
+        return [{"id": p.id, "title": p.title, "url": f"/yazi/{p.slug}"} for p in repository.link_suggestions(db, post)]
+
+
+@router.get("/stats/reads")
+def reads(auth: Auth = Depends(can_write), db: Session = Depends(get_db)):
+    """Most read posts of the last 30 days (counted without cookies; see views.py)."""
+    with db.begin():
+        top = views.most_read(db, limit=10)
+        return {
+            "days": views.WINDOW_DAYS,
+            "posts": [{"id": p.id, "title": p.title, "slug": p.slug, "reads": n} for p, n in top],
+        }
 
 
 @router.get("/stats")

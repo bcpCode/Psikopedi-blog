@@ -83,6 +83,11 @@ input:disabled, select:disabled, textarea:disabled { background: var(--soft); }
 .field-error { color: var(--bad); font-size: .85rem; }
 .counter { font-weight: 500; color: var(--muted); }
 .counter-bad { color: var(--bad); font-weight: 700; }
+.password-input { display: flex; gap: .4rem; }
+.password-input input { flex: 1; min-width: 0; }
+.password-toggle { flex: none; font-size: .82rem; padding: 0 .7rem; }
+.password-strength { display: flex; align-items: center; gap: .5rem; font-size: .82rem; color: var(--muted); }
+.password-strength meter { width: 8rem; }
 .check { display: flex; gap: .5rem; align-items: center; margin: .4rem 0; font-size: .92rem; }
 
 /* Shell */
@@ -301,3 +306,16 @@ ins { background: #c8f2c2; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Comment moderation */
+.comment-queue { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
+.comment-card { margin: 0; display: grid; gap: .5rem; }
+.comment-card.is-flagged { border-color: var(--accent); }
+.comment-card .check { display: inline-flex; gap: .5rem; align-items: center; margin: 0; }
+.comment-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.comment-on { margin: 0; font-size: .85rem; }
+.comment-parent { margin: 0; padding: .4rem .7rem; border-left: 3px solid var(--soft); color: var(--muted); font-size: .85rem; }
+.comment-reply { display: grid; gap: .4rem; }
+.badge-flag { background: #ffe0d6; }
+.warning { background: #fff3c4; border: 2px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; }
+.warning ul { margin: .4rem 0 0; }
