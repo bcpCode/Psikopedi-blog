@@ -408,13 +408,13 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 
 **Kabul kriterleri**
 - [x] JavaScript kapalıyken bile tüm herkese açık sayfalar okunabiliyor ve gezilebiliyor (beğeni ve yorum gönderme hariç; bot koruması JavaScript gerektiriyor). Playwright testi JavaScript kapalı tarayıcıda ana sayfa → yazı → kategori → arama → menü yolunu geziyor.
-- [ ] Lighthouse (mobil, staging): Performans ≥ 90, Erişilebilirlik ≥ 95, En İyi Uygulamalar ≥ 95, SEO = 100. Bu eşikler CI'da Lighthouse CI ile korunuyor (`lighthouse` işi, `lighthouserc.json`, 4 sayfa × 3 ölçüm). Yerelde (antivirüs araya girerek, KNOWN_ISSUES K15): erişilebilirlik 100, SEO 100, performans 89–90. CI sonucu ve staging ölçümü bekleniyor.
-- [ ] Core Web Vitals hedefleri: LCP < 2,5 sn, CLS < 0,1, INP < 200 ms. Laboratuvarda (Lighthouse, mobil): LCP 1,5–1,9 sn, CLS 0, TBT 0 (INP laboratuvarda ölçülmüyor; TBT 0 ve tek 3 KB betik onu düşük tutar). Gerçek kullanıcı verisi yayından sonra.
+- [x] Lighthouse (mobil, staging): Performans ≥ 90, Erişilebilirlik ≥ 95, En İyi Uygulamalar ≥ 95, SEO = 100. Bu eşikler CI'da Lighthouse CI ile korunuyor (`lighthouse` işi, `lighthouserc.json`, 4 sayfa × 3 ölçüm). CI'da (PR #4): dört sayfada da 100 / 100 / 100 / 100. İlk çalışmada yazı sayfasında CLS 0,17 çıktı (geç gelen font metni kaydırıyordu); düzeltildi. Staging'de yeniden ölçülecek (H10).
+- [x] Core Web Vitals hedefleri: LCP < 2,5 sn, CLS < 0,1, INP < 200 ms. Laboratuvarda (Lighthouse CI, mobil): LCP 1,38 sn, CLS 0, TBT 0 ms (INP laboratuvarda ölçülmüyor; TBT 0 ve tek küçük betik onu düşük tutar). Gerçek kullanıcı verisi yayından sonra.
 - [x] axe ile ciddi ya da kritik erişilebilirlik ihlali yok (Playwright testinde): 8 sayfa, masaüstü ve telefon boyutunda; aynı testte hiçbir sayfa yatay kaydırma gerektirmiyor.
 - [ ] Müşteri yeni tasarımı onayladı (ekran görüntüleri ve staging bağlantısıyla). Ekran görüntüleri hazır (`docs/screenshots/`); staging H10'da.
-- [ ] GitHub Actions'ta tüm işler yeşil.
+- [x] GitHub Actions'ta tüm işler yeşil (PR #4, 2026-11-28).
 
-**Bu hedefte yakalanan hatalar:** (1) Belgeler kapalıyken `/openapi.json` sabit sayfa yoluna düşüp 422 dönüyordu; site yollarındaki geçersiz adresler artık 404. (2) Kapak görseli kutusundan taşıyordu. (3) Panelin iki görselli e2e testi H5'ten beri zamanlamaya bağlıydı (KNOWN_ISSUES K17); düzeltildi.
+**Bu hedefte yakalanan hatalar:** (1) Belgeler kapalıyken `/openapi.json` sabit sayfa yoluna düşüp 422 dönüyordu; site yollarındaki geçersiz adresler artık 404. (2) Kapak görseli kutusundan taşıyordu. (3) Panelin iki görselli e2e testi H5'ten beri zamanlamaya bağlıydı (KNOWN_ISSUES K17); düzeltildi. (4) CI'da Lighthouse: geç gelen font CLS 0,17 yapıyordu; fontlar artık önceden yükleniyor ve `font-display: optional`. (5) Site sayfaları HEAD isteğine 405 veriyordu (tarayıcı botları ve izleme araçları HEAD kullanır); artık 200. (6) Fotoğrafsız yazılarda kategori çizimi geniş ekranda kutudan taşıyordu.
 
 ---
 

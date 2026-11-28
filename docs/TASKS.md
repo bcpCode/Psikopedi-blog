@@ -24,7 +24,7 @@ In `backend/routers/admin.py::restore_revision`, catch `posts.PostError` like `u
 
 ## T3 — H6: server-rendered public site and a more blog-like UI — done locally 2026-11-28 (branch `h6/site`)
 
-Open: push `h6/site` and see the `lighthouse` CI job pass (adjust only with evidence, not by lowering thresholds); client approval of the design (screenshots in `docs/screenshots/`); dark mode only if the client wants it.
+PR #4 is green; Lighthouse CI scored 100 in every category on all 4 pages (LCP 1.38 s, CLS 0). Open: client approval of the design (screenshots in `docs/screenshots/`); dark mode only if the client wants it.
 
 ### Original task
 

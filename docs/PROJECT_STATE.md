@@ -18,7 +18,7 @@ Later scope decisions by the user (DECISIONS.md D1–D3): no reader accounts (li
 | H3 Content model and workflow | Done locally | Posts with statuses, worker for scheduling, nh3 pipeline, Turkish FTS, revisions, redirects, featured, trash, categories/tags/pages/settings. Optional "pin in category" not done. |
 | H4 Media | Done locally | Re-encoding, variants, library, covers, avatars, `/media`. Deferred: S3 storage (H10), OG image for posts without a cover (H8). |
 | H5 Admin panel | Done locally | `panel/` SPA, checklist enforced server-side, preview links, 4 Playwright tests. Comment moderation screen waits for H7. |
-| H6 SSR public site and blog UI | Done locally, not yet in CI | Jinja2 pages, self-hosted fonts, no CDN, tighter CSP, gzip, axe + no-JS e2e, Lighthouse CI job. Open: Lighthouse result in CI, client design approval, dark mode (optional, not built). |
+| H6 SSR public site and blog UI | Done; PR #4 green (Lighthouse 100/100/100/100 on 4 pages) | Open: client design approval, dark mode (optional, not built). |
 | H7 Likes and comments | Not started | Anonymous likes, pre-moderated comments. |
 | H8 SEO | Not started | |
 | H9 Security hardening and privacy | Not started | Some items already done in H1/H2 (scanners, headers). |
