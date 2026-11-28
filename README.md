@@ -157,7 +157,9 @@ c = httpx.Client(base_url="http://localhost:8000")
 ticket = c.post("/api/v1/auth/login", json={"email": "you@example.com", "password": "..."}).json()["ticket"]
 session = c.post("/api/v1/auth/login/2fa", json={"ticket": ticket, "code": input("Code: ")}).json()
 c.headers["X-CSRF-Token"] = session["csrf_token"]
-post = c.post("/api/v1/admin/posts", json={"title": "Öz Şefkat Nedir?", "category": "farkindalik", "content_html": "<p>...</p>"}).json()
+post = c.post(
+    "/api/v1/admin/posts", json={"title": "Öz Şefkat Nedir?", "category": "farkindalik", "content_html": "<p>...</p>"}
+).json()
 c.post(f"/api/v1/admin/posts/{post['id']}/transition", json={"action": "publish"})  # editors and admins
 ```
 
