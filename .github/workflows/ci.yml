@@ -83,7 +83,7 @@ jobs:
       - name: Known vulnerabilities in the panel's runtime dependencies
         run: npm audit --omit=dev --audit-level=high
       - run: npm run build # type-checks, then bundles
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: panel-dist
           path: panel/dist
@@ -197,7 +197,7 @@ jobs:
         run: npx --yes @lhci/cli@0.15.1 autorun
       - name: Keep the reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lighthouse
           path: .lighthouseci
@@ -224,7 +224,7 @@ jobs:
           python3 scripts/zap_check.py zap/report.json
       - name: Keep the ZAP report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zap
           path: zap
@@ -236,7 +236,7 @@ jobs:
         run: >-
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.58.1
           image --quiet --format cyclonedx --output /out/sbom.cdx.json psikopedi-web:latest
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom
           path: sbom.cdx.json
