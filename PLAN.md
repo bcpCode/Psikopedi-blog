@@ -491,33 +491,33 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 **Amaç:** Yayına çıkmadan önce bilinen bir standarda göre doğrulanmış güvenlik ve az ama doğru bir gizlilik metni. Hedef: **OWASP ASVS 4.0 Seviye 2**.
 
 **Uygulama güvenliği**
-- [ ] CSP sıkılaştırılır: `script-src 'self' 'nonce-…'`; `'unsafe-inline'` kaldırılır (stiller dahil); CDN izinleri kalkar; `img-src 'self' <medya alan adı>`; `upgrade-insecure-requests`. İhlal raporları için `report-to` uç noktası.
-- [ ] Diğer başlıklar: HSTS (`preload` adayı), `Cross-Origin-Resource-Policy`, `Permissions-Policy` genişletilir. `TrustedHostMiddleware` ile yalnızca beklenen alan adları.
-- [ ] İstek gövdesi boyut sınırları (JSON 1 MB, yükleme 10 MB); zaman aşımları.
-- [ ] Hata yanıtları iç ayrıntı sızdırmıyor; üretimde `/docs` ve `/redoc` kapalı ya da yalnızca admin'e açık.
-- [ ] Gizli anahtarlar yalnızca ortam/secret store'da; repoda yok (CI'da gitleaks taraması). Anahtar döndürme prosedürü belgelenir.
-- [ ] TOTP sırları ve diğer hassas alanlar uygulama düzeyinde şifreli (anahtar ortamdan).
-- [ ] Günlüklerde parola, token, çerez, tam IP ve e-posta yok (maskeleme filtresi ve testi).
-- [ ] Denetim kaydı yalnızca eklenebilir (uygulama DB kullanıcısının `UPDATE`/`DELETE` yetkisi yok).
+- [x] CSP sıkılaştırılır: `script-src 'self' 'nonce-…'`; `'unsafe-inline'` kaldırılır (stiller dahil); CDN izinleri kalkar; `img-src 'self' <medya alan adı>`; `upgrade-insecure-requests`. İhlal raporları için `report-to` uç noktası. Hiçbir yerde `'unsafe-inline'` yok (yalnızca geliştirmede açık `/docs` hariç): kategori renkleri her yanıtta yeni nonce taşıyan tek bir `<style>` öğesinde, odak noktaları sabit CSS sınıflarında (`fx-*`/`fy-*`), Tiptap'in eklediği stiller panel CSS'inde. Satır içi betik zaten yoktu; `script-src 'self'` (nonce gereken betik yok). HTTPS'te `upgrade-insecure-requests`. İhlaller `report-uri` + `report-to` ile `/api/csp-report`'a gidiyor (sorgu dizesi olmadan günlüğe yazılıyor, IP başına dakikada 10). Medya bugün aynı alan adında; S3/CDN seçilirse (H10) `img-src`'ye eklenecek. Tarayıcı testleri konsolda herhangi bir CSP ihlalinde başarısız oluyor.
+- [x] Diğer başlıklar: HSTS (`preload` adayı), `Cross-Origin-Resource-Policy`, `Permissions-Policy` genişletilir. `TrustedHostMiddleware` ile yalnızca beklenen alan adları. HSTS 1 yıl + `includeSubDomains`, `HSTS_PRELOAD=true` ile `preload`. `Cross-Origin-Resource-Policy: same-origin` (görseller `/media`, `/og`: `cross-origin`, RSS okuyucuları için). `Permissions-Policy` 14 özelliği kapatıyor (YouTube'un kullandıkları hariç). `TrustedHostMiddleware` yerine `CanonicalHostMiddleware` genişletildi: yayındaki sitede kanonik alan adı ve www/çıplak ikizi (+ `REDIRECT_HOSTS`) 301, başka her `Host` 400.
+- [x] İstek gövdesi boyut sınırları (JSON 1 MB, yükleme 10 MB); zaman aşımları. FastAPI `max_body_size`: genel 1 MB, yazı kaydı 4 MB (uzun belgeler), yükleme 10 MB + form, CSP raporu 16 KB; aşan istek 413. Zaman aşımları: PostgreSQL `statement_timeout` 15 sn ve işlemde boşta 60 sn, uvicorn keep-alive 5 sn; bağlantı/istek zaman aşımları ters vekilde (H10).
+- [x] Hata yanıtları iç ayrıntı sızdırmıyor; üretimde `/docs` ve `/redoc` kapalı ya da yalnızca admin'e açık. 500'ler genel sayfa/JSON; `/docs`, `/redoc`, `/openapi.json` yayındaki sitede kapalı; `Server` başlığı yok. API yanıtları `Cache-Control: no-store` ve `Content-Disposition: attachment`.
+- [x] Gizli anahtarlar yalnızca ortam/secret store'da; repoda yok (CI'da gitleaks taraması). Anahtar döndürme prosedürü belgelenir. Gitleaks CI'da; döndürme prosedürü `docs/security/key-rotation.md`.
+- [x] TOTP sırları ve diğer hassas alanlar uygulama düzeyinde şifreli (anahtar ortamdan). H2'den beri Fernet ile (anahtar `SECRET_KEY`'den HKDF). Parolalar Argon2id; token'ların yalnızca SHA-256'sı.
+- [x] Günlüklerde parola, token, çerez, tam IP ve e-posta yok (maskeleme filtresi ve testi). `backend/logs.py` her kaydı oluşturulurken maskeliyor (uygulama, uvicorn erişim günlüğü, traceback'ler): e-posta `[email]`, IP'nin son bölümü, URL/çerez/JSON/Authorization içindeki token'lar; değerler tek satırda kalıyor (günlük enjeksiyonu). Testler `tests/test_hardening.py`'de. Yerel konsol e-postaları (davet bağlantısı) günlüğe değil stdout'a yazılıyor.
+- [x] Denetim kaydı yalnızca eklenebilir (uygulama DB kullanıcısının `UPDATE`/`DELETE` yetkisi yok). H2'den beri (`audit_log` üzerinde UPDATE/DELETE/TRUNCATE yetkisi yok; `test_audit_log_is_append_only_for_the_app`). Her 403 ayrıca günlüğe yazılıyor.
 
 **Tedarik zinciri ve otomatik tarama (CI)**
-- [ ] `pip-audit` ve `npm audit` (yüksek seviyede başarısız), Dependabot, bağımlılık sürümleri kilitli (`uv.lock` ya da `pip-tools` ile hash'li `requirements.txt`, `package-lock.json`).
-- [ ] Statik analiz: Ruff `S` (bandit) kuralları, CodeQL (Python + JS).
-- [ ] Konteyner taraması: Trivy (yüksek/kritik açıkta başarısız); imaj sürümleri sabit, root olmayan kullanıcı (mevcut).
-- [ ] OWASP ZAP baseline taraması staging'e karşı.
+- [x] `pip-audit` ve `npm audit` (yüksek seviyede başarısız), Dependabot, bağımlılık sürümleri kilitli (`uv.lock` ya da `pip-tools` ile hash'li `requirements.txt`, `package-lock.json`). `requirements.in`/`requirements-dev.in` aralıkları tutuyor; `requirements.txt` ve `requirements-dev.txt` uv ile derlenmiş, her paketi hash'li evrensel kilitler (Python 3.11+, Linux ve Windows). CI kilit dosyası `.in` ile uyuşmazsa başarısız. Dependabot'un uv ile derlenmiş dosyaları güncelleyip güncellemediği ilk çalıştırmada görülecek (KNOWN_ISSUES).
+- [x] Statik analiz: Ruff `S` (bandit) kuralları, CodeQL (Python + JS). H1'den beri (`ruff.toml`, `codeql.yml`).
+- [x] Konteyner taraması: Trivy (yüksek/kritik açıkta başarısız); imaj sürümleri sabit, root olmayan kullanıcı (mevcut). CI `docker` işi; ayrıca imajın CycloneDX SBOM'u artefakt olarak saklanıyor.
+- [ ] OWASP ZAP baseline taraması staging'e karşı. CI'da compose yığınına karşı çalışıyor (ZAP 2.17.0); `scripts/zap_check.py` orta/yüksek bulguda ve gerekçesi kayıtlı olmayan düşük bulguda başarısız. Yerel tarama: yüksek/orta yok, 3 düşük gerekçeli (`docs/security/zap.md`). Staging'e karşı tarama staging kurulunca (H10).
 
 **Manuel doğrulama**
-- [ ] ASVS L2 kontrol listesi madde madde doldurulur (`docs/security/asvs.md`); her maddenin karşılığı (kod, test, ayar) yazılır.
-- [ ] Tehdit modeli (`docs/security/threat-model.md`): varlıklar, aktörler, güven sınırları, STRIDE tablosu.
-- [ ] Elle sızma testi turu: yetki atlatma (IDOR), CSRF, XSS (yorum, profil, yazı), açık yönlendirme, dosya yükleme, hız sınırı atlatma, oturum yönetimi.
-- [ ] `/.well-known/security.txt` (RFC 9116) ve sorumlu bildirim politikası.
+- [x] ASVS L2 kontrol listesi madde madde doldurulur (`docs/security/asvs.md`); her maddenin karşılığı (kod, test, ayar) yazılır. `docs/security/asvs.md`: 259 maddenin 192'si tamam, 27'si kısmi ya da müşterinin kabul etmesi gereken sapma, 11'i yayına almada (H10), 29'u geçersiz.
+- [x] Tehdit modeli (`docs/security/threat-model.md`): varlıklar, aktörler, güven sınırları, STRIDE tablosu. Kabul edilen riskler tablosu müşteriyle konuşulacak.
+- [x] Elle sızma testi turu: yetki atlatma (IDOR), CSRF, XSS (yorum, profil, yazı), açık yönlendirme, dosya yükleme, hız sınırı atlatma, oturum yönetimi. `tests/test_pentest.py`: profil ve yorumda saklanan XSS, href dışına kaçma, `javascript:` bağlantı, sahte `X-Forwarded-For` ile hız sınırı atlatma, açık yönlendirme, `Host` başlığıyla e-posta bağlantısı zehirleme. IDOR, CSRF, dosya yükleme ve oturum testleri önceki hedeflerden (`test_team`, `test_auth`, `test_media`). Yeni açık bulunmadı.
+- [x] `/.well-known/security.txt` (RFC 9116) ve sorumlu bildirim politikası. `SECURITY_CONTACT` ayarlanınca sunuluyor (Contact, Expires 6 ay, Canonical, Preferred-Languages, Policy); politika `/guvenlik` sayfası taslağı.
 
 **Gizlilik** (okur hesabı olmadığı için yük hafif)
-- [ ] Okurlar hakkında saklanan veri: yorumda yazdıkları takma ad ve metin, beğeni için anonim bir hash. E-posta, IP ve çerez yok. Hız sınırı için IP'ler yalnızca Redis'te birkaç saat tutulur.
-- [ ] Tek bir `/gizlilik` sayfası: ne toplanıyor, ne toplanmıyor, hangi hizmetler kullanılıyor (barındırma, Turnstile, analitik), yorum silme talebi nasıl yapılır. Taslağını biz hazırlarız.
-- [ ] `/yorum-kurallari` sayfası (hakaret, reklam, kişisel bilgi paylaşımı yasak; ekip onaylamadan yayınlanmaz).
-- [ ] Çerez onay bandı gerekmiyor: okurlara çerez yazılmıyor, ekip oturum çerezi zorunlu çerez sayılıyor, analitik çerezsiz. İleride okurlara zorunlu olmayan bir çerez eklenirse (ör. Google Analytics) bu yeniden değerlendirilir.
-- [ ] Otomatik temizlik: süresi dolmuş oturumlar ve token'lar, reddedilen ve spam yorumlar (ör. 30 gün sonra).
+- [x] Okurlar hakkında saklanan veri: yorumda yazdıkları takma ad ve metin, beğeni için anonim bir hash. E-posta, IP ve çerez yok. Hız sınırı için IP'ler yalnızca Redis'te birkaç saat tutulur. Kodla doğrulandı ve `/gizlilik` taslağına yazıldı: hız sınırı anahtarları IP'nin anahtarlı hash'i, en fazla 24 saat.
+- [x] Tek bir `/gizlilik` sayfası: ne toplanıyor, ne toplanmıyor, hangi hizmetler kullanılıyor (barındırma, Turnstile, analitik), yorum silme talebi nasıl yapılır. Taslağını biz hazırlarız. Taslak: `python -m backend.cli add-default-pages` (eksik sayfaları ekler, düzenleneni ezmez). Müşteri barındırma sağlayıcısını ve İletişim sayfasını ekleyip onaylamalı.
+- [x] `/yorum-kurallari` sayfası (hakaret, reklam, kişisel bilgi paylaşımı yasak; ekip onaylamadan yayınlanmaz). Aynı komutla taslak; yorum formunun yanında bağlantısı var.
+- [x] Çerez onay bandı gerekmiyor: okurlara çerez yazılmıyor, ekip oturum çerezi zorunlu çerez sayılıyor, analitik çerezsiz. İleride okurlara zorunlu olmayan bir çerez eklenirse (ör. Google Analytics) bu yeniden değerlendirilir. Playwright testi: gezinen, beğenen ve yorum yazan okurun tarayıcısında çerez yok (`tests/e2e/test_interaction.py`).
+- [x] Otomatik temizlik: süresi dolmuş oturumlar ve token'lar, reddedilen ve spam yorumlar (ör. 30 gün sonra). Worker saatte bir, çalışmayı bırakmasının üzerinden 7 gün geçen oturumları ve e-posta bağlantılarını siliyor (`backend/cleanup.py`). Reddedilen yorumlar zaten anında siliniyor, spam durumu yok; temizlenecek yorum kalmıyor.
 
 **Kabul kriterleri**
 - Mozilla Observatory A+, securityheaders.com A+, SSL Labs A+ (üretim alan adında).
@@ -526,6 +526,9 @@ Her hedef ayrı dal ve PR'larla ilerler. Bir hedef, "Kabul kriterleri" listesini
 - ASVS L2 listesinde "uygulanmadı" maddesi kalmadı ya da her biri müşteriyle konuşulup kabul edildi.
 - Gizlilik ve yorum kuralları sayfaları yayında ve footer'dan erişilebilir.
 - Bir okur sayfası ziyaret edildiğinde sitemiz tarayıcıya hiçbir çerez yazmıyor (Playwright testiyle).
+
+**Kabul durumu (2026-11-29):** çerez testi ✓; ZAP yerelde ✓ (staging'de tekrar); pip-audit, npm audit, Trivy, CodeQL CI'da (H9 dalı push edilince görülecek); ASVS'deki ⚠️ maddeler ve tehdit modelindeki kabul edilen riskler müşteriyle konuşulacak; gizlilik ve yorum kuralları taslakları hazır, footer'da çıkıyor, müşteri onayı ve yayın bekliyor; Observatory, securityheaders.com ve SSL Labs üretim alan adı gerektiriyor (H10).
+- [ ] GitHub Actions'ta tüm işler yeşil.
 
 ---
 

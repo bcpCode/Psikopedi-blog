@@ -3,7 +3,7 @@
 A Turkish psychology blog with a FastAPI backend and a hand-drawn, comic-style design. Readers get fast, server-rendered pages that work without JavaScript; a small team writes in an admin panel protected by sessions and two-factor sign-in.
 
 [![CI](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml/badge.svg)](https://github.com/bcpasaoglu/Psikopedi-blog/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-383%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-415%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SQLAlchemy%202-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
@@ -37,7 +37,9 @@ I took Psikopedi on as volunteer freelance work, mostly to get real experience. 
 - Protects every state-changing request with a per-session CSRF token and an Origin check, and limits failed logins per IP and per account in Redis
 - Records security-relevant actions in an audit log the app itself cannot alter
 - Generates slugs from Turkish titles (`Kaygı ve Uyku İlişkisi` becomes `kaygi-ve-uyku-iliskisi`) and keeps them unique
-- Sends a Content-Security-Policy and the usual security headers on every page
+- Sends a strict Content-Security-Policy on every page: nothing inline is allowed (the one `<style>` element carries a fresh nonce per response), violations are reported to the site, and the panel and API are never framed. Also HSTS (with optional preload), a narrow Permissions-Policy, Cross-Origin-Resource-Policy, `no-store` on the API, 1 MB request bodies, and a 400 for any Host header the site does not own
+- Keeps personal data and secrets out of the logs (e-mail addresses, the last part of IPs, tokens and cookies are masked in every log line, and request values cannot forge log lines), tells team members by e-mail whenever their password or 2FA changes, and deletes ended sessions and spent e-mail links after a week
+- Comes with Turkish drafts of the privacy page, the comment rules and a vulnerability disclosure policy, and serves `/.well-known/security.txt`. Readers get no cookie at all, so no consent banner is needed (checked in a real browser)
 - Makes posts findable and shareable: unique title and description, canonical link, Open Graph and Twitter Card tags, JSON-LD (`BlogPosting`, `BreadcrumbList`, `WebSite` with a search action, `Organization`, `Person`, `CollectionPage`), `sitemap.xml` and `robots.txt` (everything closed outside production), RSS for the site and for each category, and 1200x630 share images drawn on the server for posts and categories without a photo
 - Counts reads without cookies (one per IP and post per 30 minutes, nothing about the reader is stored) for the "En çok okunanlar" list and the panel dashboard; authors can add a short bio and a website that show on their author page and in structured data; the editor suggests related posts to link
 - Deployed sites answer on one address only (other hosts and plain http get a 301), staging is never indexed, and public pages carry a short CDN cache header (60 s, plus a stale window) and no browser-side cache of their own
@@ -95,7 +97,7 @@ One process serves the pages, the panel and the API, so there is no CORS setup. 
 ```
 backend/
   main.py           app factory: middleware, routers, static files, error pages
-  routers/          site.py (public pages), feeds.py (sitemap, RSS, robots, share images), articles.py (public JSON), auth.py (sign-in), team.py, admin.py (posts), taxonomy.py, media.py, panel.py
+  routers/          site.py (public pages), feeds.py (sitemap, RSS, robots, share images), articles.py (public JSON), auth.py (sign-in), team.py, admin.py (posts), taxonomy.py, media.py, panel.py, reports.py (CSP violation reports)
   templates/        Jinja2 pages, macros and the drawings (illustrations/*.svg)
   templating.py     the template environment, hashed asset URLs, the CSS bundle
   repository.py     queries: search, filters, pagination, slug uniqueness
@@ -106,23 +108,26 @@ backend/
   totp.py           authenticator codes and recovery codes
   crypto.py         token hashes, CSRF tokens, encryption of 2FA secrets
   ratelimit.py      sliding-window limits in Redis
-  mail.py           invitation and reset e-mails
+  mail.py           invitation, reset and security-notice e-mails
   audit.py          audit log entries
   content.py        editor JSON to HTML, sanitizer, table of contents
   publishing.py     the draft → review → published workflow and scheduled publishing
   posts.py          saving posts: revisions, slugs, tags, sources
-  worker.py         background worker (scheduled posts)
+  worker.py         background worker (scheduled posts, hourly cleanup)
+  cleanup.py        deletes ended sessions and spent e-mail links
+  logs.py           masks e-mails, IPs and tokens in every log record
+  default_pages.py  privacy, comment rules and security policy drafts
   site_settings.py  shapes of the site-wide settings
   images.py         checking and re-encoding uploads
   media.py          the media library and where images are used
   storage.py        where image files are kept (MEDIA_ROOT)
-  headers.py        CSP and security headers, canonical host redirect
+  headers.py        CSP (per-response nonce) and security headers, canonical host and Host allow list
   seo.py            Open Graph values and JSON-LD
   og.py             share images drawn with Pillow
   views.py          read counts per post and day
   database.py       engine, sessions, schema version check
   migrations/       Alembic migrations
-  cli.py            management commands (seed, import-sqlite)
+  cli.py            management commands (create-admin, seed, add-default-pages, import-sqlite, ...)
   models.py, schemas.py, post_schemas.py, categories.py, seed.py, config.py
 panel/              the admin panel (Vite, React, TypeScript, Tiptap), built into panel/dist
   src/pages/        sign-in, dashboard, posts, editor, media, site, team, account
@@ -132,7 +137,9 @@ frontend/static/
   js/site.js        reading progress, copy link, YouTube on click, read-count beacon
   fonts/            Inter and Rubik, cut down to Latin + Turkish (scripts/build_fonts.py)
 deploy/postgres/init-db.sh   database roles and grants
-scripts/load_test.py, backup.sh, restore.sh, build_fonts.py
+scripts/load_test.py, backup.sh, restore.sh, build_fonts.py, zap_check.py
+docs/security/       ASVS L2 checklist, threat model, key rotation, ZAP results
+requirements*.in     version ranges; requirements*.txt are the hashed locks
 lighthouserc.json    Lighthouse thresholds checked in CI
 tests/
 ```
@@ -152,7 +159,7 @@ This starts PostgreSQL, Redis and the background worker, applies the migrations,
 docker compose exec web python -m backend.cli create-admin --email you@example.com --name "Your Name"
 ```
 
-Sign in with that e-mail and password; the first sign-in asks you to set up an authenticator app before anything else works. Locally, e-mails (invitations, password resets) are printed to the `web` container's log instead of being sent.
+Sign in with that e-mail and password; the first sign-in asks you to set up an authenticator app before anything else works. Locally, e-mails (invitations, password resets) are printed to the `web` container's output instead of being sent. `docker compose exec web python -m backend.cli add-default-pages` adds the privacy, comment rules and security policy drafts (`/gizlilik`, `/yorum-kurallari`, `/guvenlik`) to edit in the panel.
 
 Without Docker for the app (the database still runs in Docker):
 
@@ -167,6 +174,15 @@ python -m backend.cli seed
 python -m backend.cli create-admin --email you@example.com --name "Your Name"
 uvicorn backend.main:create_app --factory --reload
 ```
+
+**Dependencies are locked with hashes.** `requirements.in` and `requirements-dev.in` hold the version ranges; `requirements.txt` and `requirements-dev.txt` are generated from them and pin every package with its hash, for Python 3.11+ on Linux and Windows alike. After changing an `.in` file (or to update), run:
+
+```bash
+uv pip compile requirements.in --universal --python-version 3.11 --generate-hashes -o requirements.txt
+uv pip compile requirements-dev.in --universal --python-version 3.11 --generate-hashes -o requirements-dev.txt
+```
+
+(add `--upgrade` to move to the newest allowed versions). CI fails when a lock file no longer matches its `.in` file.
 
 **The database has two roles.** `psikopedi_migrator` owns the schema and is the only role that can change it; Alembic and maintenance commands use it (`MIGRATION_DATABASE_URL`). The web process connects as `psikopedi_app`, which can only read and write rows (`DATABASE_URL`). `deploy/postgres/init-db.sh` creates both. The app checks at startup that the schema is migrated to the latest revision and refuses to start otherwise.
 
@@ -243,7 +259,7 @@ The full API is documented at `/docs` while the server runs locally.
 
 **Backups:** `scripts/backup.sh` writes an `age`-encrypted `pg_dump` (and, with `BACKUP_MEDIA_DIR`, an archive of the uploaded images); `scripts/restore.sh` restores one into an empty database.
 
-**Tests:** `pytest` runs 383 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, and that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data. `pytest -m e2e` runs 9 browser tests with Playwright: a reader liking and commenting while an editor approves and replies in the panel, the site with JavaScript turned off, an axe accessibility scan of eight pages at desktop and phone sizes, and the panel (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, Lighthouse on mobile settings (performance ≥ 90, accessibility and best practices ≥ 95, SEO 100), the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests.
+**Tests:** `pytest` runs 415 tests against a real PostgreSQL and Redis (`docker compose up -d db redis` locally). The schema is migrated with Alembic once per run and every test starts from empty tables. The tests also check that the app role cannot change the schema or the audit log, that the models match the migrations, that every private `/api/v1` route (read from the API schema) refuses a request without a session, that limits hold across two app instances, that unpublished posts never appear anywhere public, that a list of XSS payloads never survives the sanitizer, that hostile uploads (HTML or SVG named .jpg, decompression bombs, truncated files) are refused while photos lose their EXIF and GPS data, that no page carries an inline style or script and every `<style>` has the response's nonce, that log lines never contain an e-mail address, a full IP or a token, and the H9 penetration round (stored XSS through profiles and comments, spoofed proxy headers against the login limit, open redirects, Host header injection into reset links; `tests/test_pentest.py`). `pytest -m e2e` runs 10 browser tests (any CSP violation in the browser console fails them) with Playwright: a reader liking and commenting while an editor approves and replies in the panel, the site with JavaScript turned off, an axe accessibility scan of eight pages at desktop and phone sizes, and the panel (headless Chromium; needs `npm run build` in `panel/` and `python -m playwright install chromium`), including writing a post with two captioned images, previewing it and scheduling it. CI runs Ruff, mypy, pip-audit, npm audit, the panel build, the browser tests, Lighthouse on mobile settings (performance ≥ 90, accessibility and best practices ≥ 95, SEO 100), the suite on Python 3.11 to 3.13, the compose stack with a smoke test, a Trivy image scan and an SBOM, an OWASP ZAP baseline scan of the running stack (fails on medium or high findings and on low ones without a recorded reason), a check that the lock files match their `.in` files, gitleaks on the whole history, CodeQL, and a load test at 100 concurrent requests. The security review itself is in `docs/security/`: the OWASP ASVS 4.0.3 Level 2 checklist item by item, the threat model, key rotation and the ZAP results.
 
 ## Technical decisions
 
@@ -267,10 +283,10 @@ The full API is documented at `/docs` while the server runs locally.
 - Images are stored on the local disk (a Docker volume); an S3-compatible store waits for the hosting decision (goal H10).
 - Animated GIFs become still images (their first frame).
 - Someone who learns the password of an account that has not set up 2FA yet can set it up first. New accounts are asked to set it up right after accepting the invitation.
-
 - No dark mode yet; the colors are design tokens, so it is a CSS change when wanted.
+- The security review stops short of ASVS Level 2 in 27 places that need a decision (for example no breach-list password check, no security keys, secrets in the environment rather than a vault); each is listed with its reason in `docs/security/threat-model.md`.
 
-Next up: see [PLAN.md](PLAN.md). H8 (SEO) is done on its branch; H9 the security review, H10 hosting.
+Next up: see [PLAN.md](PLAN.md). H8 (SEO) and H9 (security hardening) are done on their branches; H10 is hosting.
 
 ## License
 
